@@ -70,12 +70,13 @@
 
     <div class="row">
       <button id="go" disabled>정리 시작</button>
-      <span class="muted" id="hint">보통 1~3분 걸려요. 처리 중에는 창을 닫지 마세요.</span>
+      <span class="muted" id="hint">보통 3~6분 걸려요. 처리 중에는 창을 닫지 마세요.</span>
     </div>
 
     <ol class="steps" id="steps" hidden>
       <li data-k="upload">PDF 확인</li>
-      <li data-k="ai">AI가 논문을 읽고 md·슬라이드 구성 작성</li>
+      <li data-k="md">1단계: AI가 논문을 읽고 학습경로 md 작성</li>
+      <li data-k="slides">2단계: AI가 md만 보고 슬라이드 구성</li>
       <li data-k="ppt">PPT 만들기</li>
     </ol>
     <div class="status" id="status"></div>
@@ -97,12 +98,12 @@
     <table>
       <tr><th style="width:120px">입력</th><td>논문 PDF 1편 (3 MB 이하). 회로 분야 IEEE 저널(JSSC 등)·학회(ISSCC 등) 논문에서 확인했어요.</td></tr>
       <tr><th>출력</th><td><b>&lt;논문&gt;_Learning_Path.md</b> — 논문 한눈에, 배경지식, 핵심 개념, 측정 결과, Figure 색인, 참고문헌<br><b>&lt;논문&gt;_Seminar.pptx</b> — 흰 배경·Arial·영어 키워드, Key Concept → Motivation → Implementation → Results 순서</td></tr>
-      <tr><th>소요 시간</th><td>보통 1~3분</td></tr>
+      <tr><th>소요 시간</th><td>보통 3~6분 (1단계 md + 2단계 슬라이드)</td></tr>
       <tr><th>주의</th><td>결과는 AI가 만든 초안이에요. 발표 전에 수치와 그림 번호를 원문과 꼭 대조하세요. 올린 PDF는 서버에 저장하지 않아요.</td></tr>
     </table>
   </section>
 </main>
-<footer>AI+X: 연구자를 위한 생성형 AI · 2026-2 기말 프로젝트 · v0.1</footer>
+<footer>AI+X: 연구자를 위한 생성형 AI · 2026-2 기말 프로젝트 · v0.2</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>

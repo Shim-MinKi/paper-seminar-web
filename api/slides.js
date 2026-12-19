@@ -1,0 +1,66 @@
+// POST /api/slides   { md, model? }
+// 2단계: 학습경로 md만 보고 영어 세미나 슬라이드 계획(JSON)을 만든다. 논문 PDF는 보내지 않는다.
+// 그래서 슬라이드의 수치·조건은 md에 있는 것만 쓸 수 있다 (SKILL.md 원칙 "md가 설계도다").
+import { fail, readBody, pickModel, generate } from './_gemini.js';
+
+const SLIDE_PROMPT = `아래 학습경로 md 하나만 보고 영어 세미나 슬라이드 계획을 만든다. 논문 원문은 주어지지 않는다.
+
+[원칙]
+- 슬라이드의 수치·조건·비교·설계값은 md에 적힌 것만 쓴다. md에 없는 숫자를 쓰지 않는다.
+- md의 "5. Figure·수식 색인" 순서와 발표 섹션 배정을 그대로 따른다. 어떤 그림이 어느 슬라이드에 가는지 새로 정하지 않는다.
+- Figure·Table 하나당 슬라이드 하나가 기준이다. 장수를 맞추려고 그림을 빼거나 내용을 늘리지 않는다.
+- 섹션 순서: Key Concept → Motivation → Implementation → Results.
+- Motivation의 마지막은 figure가 빈 "Problem Statement" 슬라이드 (목표 사양, 기존 방법의 한계, 이 논문의 접근).
+- 원문에 없는 강조어(complete, seamless, dramatic, N× 등)를 쓰지 않는다. md가 "추정"으로 쓴 것은 "(probable)", "(believed)"를 붙인다.
+
+[각 슬라이드]
+- title: 짧은 영어 제목
+- figure: 그림 번호 하나 ("Fig. 3", "Table 1") 또는 빈 문자열. md 색인에 있는 번호만.
+- figure_page: md 색인의 쪽 번호 (없으면 0)
+- keywords: 짧은 영어 명사구 4~8줄. 완전한 문장 금지.
+  소제목 줄은 그대로, 하위 항목은 "- "로 시작한다. 소제목 1~2개에 하위 항목을 묶는다.
+  "Fig. N: 설명" 줄을 쓰지 않는다. 전후 비교는 "A → B".
+  아래첨자는 V_{BE}, 윗첨자는 mm^{2}. 각 섹션 마지막 슬라이드의 마지막 줄은 "→ 결론".
+- equations: 함께 볼 식 번호 (md 색인의 "함께 쓸 식", 예: ["(3)"])
+
+학습경로 md:
+`;
+
+const SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    slides: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          section: { type: 'STRING', enum: ['Key Concept', 'Motivation', 'Implementation', 'Results'] },
+          title: { type: 'STRING' },
+          figure: { type: 'STRING' },
+          figure_page: { type: 'INTEGER' },
+          keywords: { type: 'ARRAY', items: { type: 'STRING' } },
+          equations: { type: 'ARRAY', items: { type: 'STRING' } },
+        },
+        required: ['section', 'title', 'figure', 'keywords'],
+      },
+    },
+  },
+  required: ['slides'],
+};
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return fail(res, 405, 'method', 'POST로만 요청할 수 있어요.');
+  let body;
+  try { body = readBody(req); } catch (_) { return fail(res, 400, 'bad_json', '요청 형식이 올바르지 않아요.'); }
+  const m = pickModel(body);
+  if (m.error) return fail(res, ...m.error);
+  const md = body.md;
+  if (!md || typeof md !== 'string' || md.length < 200) return fail(res, 400, 'no_md', '슬라이드를 만들 md가 비어 있어요.');
+  if (md.length > 200000) return fail(res, 413, 'too_large', 'md가 너무 길어요.');
+
+  const t0 = Date.now();
+  const r = await generate({ parts: [{ text: SLIDE_PROMPT + md }], schema: SCHEMA, model: m.model, fixed: m.fixed });
+  if (!r.ok) return fail(res, r.status, r.code, r.message);
+  if (!Array.isArray(r.data.slides) || !r.data.slides.length) return fail(res, 502, 'ai_incomplete', 'AI 결과에 슬라이드가 없어요. 다시 시도해 주세요.');
+  res.status(200).json({ slides: r.data.slides, model: r.model, tries: r.tries, elapsed_ms: Date.now() - t0 });
+}

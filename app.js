@@ -1,4 +1,4 @@
-// app.js — browser side: PDF 선택 → /api/generate → md + PPTX 다운로드
+// app.js — browser side: PDF 선택 → /api/generate (md) → /api/slides (md만 보고 슬라이드) → md + PPTX 다운로드
 (() => {
   const MAX = 3 * 1024 * 1024;
   const $ = id => document.getElementById(id);
@@ -48,26 +48,36 @@
     $('go').disabled = true; $('result').hidden = true; resetSteps();
     const t0 = Date.now();
     const timer = setInterval(() => setStatus('run', `처리 중… ${Math.round((Date.now() - t0) / 1000)}초 (다시 누를 필요 없어요)`), 1000);
-    try {
-      step('upload', 'now');
-      const b64 = await toB64(file);
-      step('upload', 'ok'); step('ai', 'now');
-      const r = await fetch('/api/generate', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pdf_base64: b64, filename: file.name, model: new URLSearchParams(location.search).get('model') || undefined }),
-      });
+    const model = new URLSearchParams(location.search).get('model') || undefined;
+    const post = async (url, payload) => {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       let j;
       try { j = await r.json(); } catch (_) { throw new Error(r.status === 504 ? '시간이 초과됐어요 (5분). 다시 시도해 주세요.' : `서버 응답을 읽지 못했어요 (${r.status}).`); }
       if (!r.ok) throw new Error(j.error ? j.error.message : `서버 오류 (${r.status})`);
-      result = j;
-      step('ai', 'ok'); step('ppt', 'now');
-      pptBlob = await window.buildPptx(j);
+      return j;
+    };
+    try {
+      step('upload', 'now');
+      const b64 = await toB64(file);
+      step('upload', 'ok'); step('md', 'now');
+      // 1단계: PDF → md
+      const j = await post('/api/generate', { pdf_base64: b64, filename: file.name, model });
       mdBlob = new Blob([j.md], { type: 'text/markdown;charset=utf-8' });
+      $('preview').textContent = j.md;
+      step('md', 'ok'); step('slides', 'now');
+      // 2단계: md만 보고 슬라이드 계획 (논문 PDF는 보내지 않는다)
+      let s;
+      try { s = await post('/api/slides', { md: j.md, model }); }
+      catch (e) { $('dl-ppt').disabled = true; $('result').hidden = false; throw new Error('md는 완성됐어요 (위에서 내려받을 수 있어요). 슬라이드 단계에서 문제가 생겼어요: ' + e.message); }
+      step('slides', 'ok'); step('ppt', 'now');
+      result = { ...j, slides: s.slides };
+      pptBlob = await window.buildPptx(result);
+      $('dl-ppt').disabled = false;
       step('ppt', 'ok');
       clearInterval(timer);
-      setStatus('done', `완료 (${Math.round((Date.now() - t0) / 1000)}초). 아래에서 두 파일을 내려받으세요.`);
-      $('meta').textContent = `모델: ${j.model} · 슬라이드 ${j.slides.length + 4}장 · reference list 밖 추천 문헌 ${j.external_refs.length}편`;
-      $('preview').textContent = j.md;
+      const sec = x => Math.round(x / 1000);
+      setStatus('done', `완료 (${sec(Date.now() - t0)}초: md ${sec(j.elapsed_ms)}초 + 슬라이드 ${sec(s.elapsed_ms)}초). 아래에서 두 파일을 내려받으세요.`);
+      $('meta').textContent = `모델: ${j.model}${s.model !== j.model ? ' / ' + s.model : ''} · 슬라이드 ${s.slides.length + 4}장 · reference list 밖 추천 문헌 ${j.external_refs.length}편 (확인 전)`;
       $('result').hidden = false;
     } catch (e) {
       clearInterval(timer);

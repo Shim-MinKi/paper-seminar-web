@@ -1,4 +1,4 @@
-# Paper → Seminar (v0.1, 뼈대)
+# Paper → Seminar (v0.2)
 
 논문 PDF 한 편을 올리면 **학습경로 md**와 **세미나 PPTX**를 만들어 주는 웹앱.
 AI+X: 연구자를 위한 생성형 AI (2026-2) 기말 프로젝트. 원본 workflow는 Claude 스킬 `paper-seminar-ppt`.
@@ -9,7 +9,9 @@ AI+X: 연구자를 위한 생성형 AI (2026-2) 기말 프로젝트. 원본 work
 | `index.html` | 화면 (업로드·진행 상태·다운로드) |
 | `app.js` | 업로드 검사, 서버 호출, 다운로드 |
 | `ppt.js` | 슬라이드 계획 → PPTX (pptxgenjs, SKILL.md 4장 형식) |
-| `api/generate.js` | Vercel 함수: PDF + 지침 → Gemini → md·슬라이드 계획(JSON) |
+| `api/generate.js` | 1단계 Vercel 함수: PDF + 지침 → Gemini → 학습경로 md (+서지, reference list 밖 추천 문헌) |
+| `api/slides.js` | 2단계 Vercel 함수: md만 → Gemini → 슬라이드 계획(JSON). 논문 PDF는 보내지 않는다 |
+| `api/_gemini.js` | 공통: 모델 선택, 재시도·예비 모델, 오류 응답 |
 
 ## 배포 설정 (Vercel)
 환경 변수 두 개가 필요하다. 코드에는 키를 넣지 않는다.
@@ -18,3 +20,8 @@ AI+X: 연구자를 위한 생성형 AI (2026-2) 기말 프로젝트. 원본 work
 
 ## 아직 없는 것 (다음 단계)
 그림 추출, 추천 논문 실존 검증(Crossref), 수치 검수, 상세 사용 안내.
+
+## 변경 기록
+- v0.1: 한 번의 요청으로 md와 슬라이드를 함께 생성
+- v0.2: Claude 결과와 비교(Ge 2011)해 지침 보강, md와 슬라이드 생성을 2단계로 분리
+  (PPT 수치 17개가 md에 없던 문제를 구조로 막음)
