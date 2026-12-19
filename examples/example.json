@@ -1,0 +1,7 @@
+{
+  "paper": "J. Rui et al., \"A 1ppm/°C and ±0.066% 3σ Accuracy Bandgap Reference with Temperature-Adaptive PTAT Scaling\"",
+  "venue": "IEEE ISSCC 2026, 4.5, pp. 84-86 (PDF 3쪽)",
+  "note": "v0.10 · gemini-3.8-flash · 2026-12-20 실행 결과를 고치지 않고 그대로 올림 (약 5분)",
+  "md": "examples/Rui_ISSCC26_Learning_Path.md",
+  "pptx": "examples/Rui_ISSCC26_Seminar.pptx"
+}
