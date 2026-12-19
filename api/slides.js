@@ -14,6 +14,7 @@ const SLIDE_PROMPT = `아래 학습경로 md 하나만 보고 영어 세미나 �
 - md에 없는 형용사·설명·강조어(complete, seamless, dramatic, at high temperature, N× 등)를 붙이지 않는다.
   md가 "추정"으로 쓴 것은 "(probable)", "(believed)"를 붙인다.
 - 단위 기호는 md의 글자를 그대로 복사한다. μ를 u, α 등 다른 글자로 바꾸지 않는다 (55 μA, 50 μS).
+- 키워드에 LaTeX 명령(\\mu, \\pm, \\Omega, \\approx, \\rightarrow, \\circ, $)을 쓰지 않는다. 유니코드 글자를 그대로 쓴다 (μ, ±, Ω, ≈, →, °C, β, Δ, √Hz). 아래첨자만 V_{BE} 형식을 쓴다.
 - 슬라이드의 모든 글은 영어다. 한국어 단어를 남기지 않는다.
 
 [각 슬라이드]
