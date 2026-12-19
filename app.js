@@ -16,7 +16,7 @@
   function resetSteps() { document.querySelectorAll('#steps li').forEach(li => li.className = ''); }
 
   function pick(f) {
-    result = null; $('result').hidden = true; $('check').hidden = true; setStatus(); resetSteps(); $('steps').hidden = true;
+    result = null; $('result').hidden = true; $('check').hidden = true; $('refs').hidden = true; setStatus(); resetSteps(); $('steps').hidden = true;
     if (!f) return;
     const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
     if (!isPdf) { file = null; $('go').disabled = true; $('fileinfo').textContent = ''; return setStatus('err', 'PDF 파일만 올릴 수 있어요.'); }
@@ -81,13 +81,21 @@
           `(AI 초안 · 숫자+단위 ${a.total}개 원문 대조, 자동 수정 ${mdFix.fixes.length}개 · 표·그림 안의 값 ${look}개와 그림 번호는 원문 확인)`);
         step('check', 'ok');
       } catch (e) { console.warn(e); step('check', 'fail'); }
-      mdBlob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-      $('preview').textContent = md;
-      step('slides', 'now');
+      setMd(md);
+      step('slides', 'now'); step('refs', 'now');
+      // 추천 문헌 실존 확인: 슬라이드 단계와 동시에 (슬라이드는 참고문헌을 쓰지 않는다). 끝나면 md를 확인된 서지로 바꾼다.
+      let refs = null;
+      const refJob = window.checkRefs(md, j.external_refs || [])
+        .then(r => {
+          refs = r;
+          md = r.md.replace(/(\(AI 초안 · [^)\n]*?)\)/, `$1 · 추천 문헌 ${r.results.length}편 Crossref·OpenAlex 확인)`);
+          setMd(md); step('refs', 'ok');
+        },
+              e => { console.warn(e); step('refs', 'fail'); });
       // 2단계: 고친 md만 보고 슬라이드 계획 (논문 PDF는 보내지 않는다)
       let s;
       try { s = await post('/api/slides', { md, model }); }
-      catch (e) { showCheck(mdFix, null); $('dl-ppt').disabled = true; $('result').hidden = false; throw new Error('md는 완성됐어요 (아래에서 내려받을 수 있어요). 슬라이드 단계에서 문제가 생겼어요: ' + e.message); }
+      catch (e) { await refJob; showCheck(mdFix, null); showRefs(refs); $('dl-ppt').disabled = true; $('result').hidden = false; throw new Error('md는 완성됐어요 (아래에서 내려받을 수 있어요). 슬라이드 단계에서 문제가 생겼어요: ' + e.message); }
       step('slides', 'ok'); step('ppt', 'now');
       // 슬라이드 제목·키워드의 숫자는 고친 md와 대조해 md 값으로 맞춘다 (슬라이드는 md만 보고 만들므로 기준은 md).
       // md에 없는 값은 건드리지 않는다.
@@ -101,6 +109,7 @@
         } catch (e) { console.warn(e); pptFix = null; }
       }
       showCheck(mdFix, pptFix);
+      await refJob; showRefs(refs);
       result = { ...j, md, slides: s.slides };
       const figs = await figJob;
       pptBlob = await window.buildPptx(result, figs);
@@ -109,7 +118,7 @@
       clearInterval(timer);
       const sec = x => Math.round(x / 1000);
       setStatus('done', `완료 (${sec(Date.now() - t0)}초: md ${sec(j.elapsed_ms)}초 + 슬라이드 ${sec(s.elapsed_ms)}초). 아래에서 두 파일을 내려받으세요.`);
-      $('meta').textContent = `모델: ${j.model}${s.model !== j.model ? ' / ' + s.model : ''} · 슬라이드 ${s.slides.length + 4}장 · 잘라낸 그림·표 ${figs.filter(f => f.kind !== 'eq').length}개, 수식 ${figs.filter(f => f.kind === 'eq').length}개 · reference list 밖 추천 문헌 ${j.external_refs.length}편 (확인 전)`;
+      $('meta').textContent = `모델: ${j.model}${s.model !== j.model ? ' / ' + s.model : ''} · 슬라이드 ${s.slides.length + 4}장 · 잘라낸 그림·표 ${figs.filter(f => f.kind !== 'eq').length}개, 수식 ${figs.filter(f => f.kind === 'eq').length}개 ${refs ? ` · reference list 밖 추천 문헌 ${refs.results.length}편 확인` : ''}`;
       $('result').hidden = false;
     } catch (e) {
       clearInterval(timer);
@@ -119,6 +128,25 @@
       $('go').disabled = !file; $('model').disabled = false;
     }
   });
+
+  function setMd(text) {
+    mdBlob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+    $('preview').textContent = text;
+  }
+
+  // ---------- 추천 문헌 확인 결과 ----------
+  const VERDICT = { exists: ['확인', 'ok'], mismatch: ['고침', 'warn'], not_found: ['삭제', 'bad'], error: ['조회 실패', 'warn'] };
+  function showRefs(r) {
+    if (!r || !r.results.length) { $('refs').hidden = true; return; }
+    const c = r.counts;
+    $('refs-sum').innerHTML = `reference list 밖 추천 문헌 ${r.results.length}편 · 확인 <b class="ok">${c.exists}</b> · 고침 ${c.mismatch} · 삭제 ${c.not_found}` +
+      (c.error ? ` · 조회 실패 ${c.error} (md에 "확인 못 함"으로 남김)` : '') +
+      (c.not_found ? ` <span class="muted">(Crossref·OpenAlex 어디에도 없는 문헌은 md에서 지웠어요)</span>` : '');
+    $('refs-list').innerHTML = r.results.map(x => `<tr><td><span class="tag ${VERDICT[x.verdict][1]}">${VERDICT[x.verdict][0]}</span></td>` +
+      `<td>${esc(x.foundTitle && !/\/(?:SUB|SUP)\b/i.test(x.foundTitle) ? x.foundTitle : x.title)}${x.year ? ` (${x.year})` : ''}${x.verdict === 'mismatch' ? ` <span class="muted">— ${esc(x.reasons.join('·'))}를 확인된 값으로</span>` : ''}` +
+      `${x.doi ? ` · <a href="https://doi.org/${esc(x.doi)}" target="_blank" rel="noopener">DOI</a> <span class="muted">(${x.source})</span>` : ''}</td></tr>`).join('');
+    $('refs').hidden = false;
+  }
 
   // ---------- 수치 대조 결과 ----------
   // 결론을 먼저: "원문과 다른 값 없음 · 자동 수정 n개". 표·그림 안의 값은 개수만 보이고 목록은 접어 둔다.
@@ -154,6 +182,6 @@
   $('dl-md').addEventListener('click', () => mdBlob && save(mdBlob, `${baseName}_Learning_Path.md`));
   $('dl-ppt').addEventListener('click', () => pptBlob && save(pptBlob, `${baseName}_Seminar.pptx`));
   $('again').addEventListener('click', () => { input.value = ''; file = null; $('fileinfo').textContent = ''; $('go').disabled = true;
-    $('result').hidden = true; $('check').hidden = true; $('steps').hidden = true; setStatus(); window.scrollTo(0, 0); });
+    $('result').hidden = true; $('check').hidden = true; $('refs').hidden = true; $('steps').hidden = true; setStatus(); window.scrollTo(0, 0); });
 
 })();

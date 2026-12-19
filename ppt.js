@@ -137,7 +137,10 @@
     let pageNo = 0;
     const slide = (title, tag, noNumber) => {
       const s = p.addSlide({ masterName: 'BLANK' }); pageNo++;
-      if (title) s.addText(runs(title, {}, { bold: true }), { x: 0.45, y: 0.22, w: 11.2, h: 0.72, fontFace: F, fontSize: 30, bold: true, color: K, align: 'left', valign: 'middle', isTextBox: true, margin: 0 });
+      // 제목은 한 줄: 오른쪽 위 태그(10.2in~)와 겹치지 않게 길면 30 → 22pt까지 줄인다
+      let tsz = 30;
+      if (title) { const plain = tex2uni(title).replace(/[_^]\{([^}]*)\}/g, '$1'); while (tsz > 22 && measure(plain, tsz, true) > 9.6 * 72) tsz -= 2; }
+      if (title) s.addText(runs(title, {}, { bold: true }), { x: 0.45, y: 0.22, w: 11.2, h: 0.72, fontFace: F, fontSize: tsz, bold: true, color: K, align: 'left', valign: 'middle', isTextBox: true, margin: 0 });
       if (tag) s.addText(tag, { x: 10.2, y: 0.34, w: 2.7, h: 0.42, fontFace: F, fontSize: 13, color: '666666', align: 'right', valign: 'middle', isTextBox: true, margin: 0 });
       if (!noNumber) s.addText(String(pageNo), { x: 12.3, y: 6.95, w: 0.6, h: 0.35, fontFace: F, fontSize: 11, color: '888888', align: 'right', isTextBox: true, margin: 0 });
       return s;
@@ -169,14 +172,8 @@
         const fig = findFigure(figs, sl.figure);
         const eqs = findEquations(figs, sl.equations);
         if (sl.figure) {
-          // 왼쪽: 원문 그림 (없으면 자리 표시), 오른쪽: 키워드, 그 아래: 식 이미지 (최대 2개)
-          if (fig) fit(s, fig, 0.45, 1.2, 6.95, 5.6);
-          else {
-            s.addShape(p.ShapeType.rect, { x: 0.45, y: 1.2, w: 6.95, h: 5.6, fill: { color: 'F4F4F4' }, line: { color: 'CCCCCC', width: 0.75, dashType: 'dash' } });
-            s.addText(`${sl.figure}${sl.figure_page ? `  (p.${sl.figure_page})` : ''}`, { x: 0.45, y: 3.5, w: 6.95, h: 1.0, fontFace: F, fontSize: 14, color: '888888', align: 'center', valign: 'middle', isTextBox: true });
-          }
-          // 키워드 바로 아래에 식을 붙인다 (오른쪽 열이 위에서부터 한 덩어리로 읽히게)
-          const GAP = 0.25, TOP = 1.3, BOTTOM = 6.8;
+          // 기본: 왼쪽 그림, 오른쪽 키워드, 키워드 바로 아래 식 (오른쪽 열이 위에서부터 한 덩어리로 읽히게)
+          const GAP = 0.25, TOP = 1.3, BOTTOM = 6.8, FX = 0.45, FY = 1.2, FW = 6.95, FH = 5.6;
           // 키워드는 14pt 이상을 지킨다: 안 들어가면 식을 먼저 줄인다 (식 칸 2.6 → 1.4in)
           let plan, room, sz;
           for (const cap of [2.6, 2.2, 1.8, 1.4]) {
@@ -185,9 +182,30 @@
             sz = kwSize(kw, 5.2, room, [16, 14, 13, 12, 11]);
             if (sz >= 14 || !eqs.length) break;
           }
-          const kwH = Math.min(room, textHeight(kw, 5.2, sz));
-          keys(s, kw, 7.65, TOP, 5.2, kwH, sz);
-          placeEqs(s, eqs, 7.65, TOP + kwH + GAP, plan);
+          // 그림이 가로로 넓어 아래가 비고 키워드가 16pt보다 작아지면: 식을 그림 아래로 (그림은 15% 넘게 줄이지 않는다)
+          let under = null;
+          if (fig && eqs.length && sz < 16) {
+            const fh = Math.min(FH, FW * fig.h / fig.w);
+            const pu = eqSizes(eqs, FW, 2.4);
+            const fhU = Math.min(fh, FH - pu.used - GAP);
+            if (fhU >= fh * 0.85) under = { plan: pu, fh: fhU };
+          }
+          if (under) {
+            const fw = Math.min(FW, under.fh * fig.w / fig.h);
+            s.addImage({ data: fig.data, x: FX + (FW - fw) / 2, y: FY, w: fw, h: under.fh });
+            placeEqs(s, eqs, FX + (FW - fw) / 2, FY + under.fh + GAP, under.plan);
+            const ksz = kwSize(kw, 5.2, BOTTOM - TOP, [16, 14, 13, 12, 11]);
+            keys(s, kw, 7.65, TOP, 5.2, Math.min(BOTTOM - TOP, textHeight(kw, 5.2, ksz)), ksz);
+          } else {
+            if (fig) fit(s, fig, FX, FY, FW, FH);
+            else {
+              s.addShape(p.ShapeType.rect, { x: FX, y: FY, w: FW, h: FH, fill: { color: 'F4F4F4' }, line: { color: 'CCCCCC', width: 0.75, dashType: 'dash' } });
+              s.addText(`${sl.figure}${sl.figure_page ? `  (p.${sl.figure_page})` : ''}`, { x: FX, y: 3.5, w: FW, h: 1.0, fontFace: F, fontSize: 14, color: '888888', align: 'center', valign: 'middle', isTextBox: true });
+            }
+            const kwH = Math.min(room, textHeight(kw, 5.2, sz));
+            keys(s, kw, 7.65, TOP, 5.2, kwH, sz);
+            placeEqs(s, eqs, 7.65, TOP + kwH + GAP, plan);
+          }
           if (!eqs.length && sl.equations && sl.equations.length)
             s.addText(`Eq. ${sl.equations.join(', ')}`, { x: 7.65, y: 6.3, w: 5.2, h: 0.4, fontFace: F, fontSize: 14, bold: true, color: K, isTextBox: true, margin: 0 });
         } else if (eqs.length) {
