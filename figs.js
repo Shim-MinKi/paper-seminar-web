@@ -116,6 +116,12 @@
         }
         return c < 0 ? null : [a / SCALE, b / SCALE, (c + 1) / SCALE, (d + 1) / SCALE];
       };
+      const rowCover = (x0, x1, py) => {               // 픽셀 줄 py에서 [x0,x1] pt 구간 중 잉크가 있는 비율
+        const X0 = Math.max(0, Math.floor(x0 * SCALE)), X1 = Math.min(cv.width - 1, Math.ceil(x1 * SCALE));
+        let n = 0;
+        for (let x = X0; x <= X1; x++) { const k = (py * CW + x) * 4; if (img[k] < INK || img[k + 1] < INK || img[k + 2] < INK) n++; }
+        return n / Math.max(1, X1 - X0 + 1);
+      };
       const crop = (x0, y0, x1, y1, masks) => {
         x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W, x1); y1 = Math.min(H, y1);
         const w = Math.round((x1 - x0) * SCALE), h = Math.round((y1 - y0) * SCALE);
@@ -201,6 +207,7 @@
         const masks = [];
         cap.blk.sort((a, b) => (Math.round(a.y0) - Math.round(b.y0)) || (a.x0 - b.x0));
         let capText = cap.blk.map(b => b.str).join(' ');
+        let keepBot = capBot;                    // 가린 뒤 문장을 뺀 캡션의 아래 끝
         if (cap.kind === 'fig') {
           const cut = titleEnd(capText);
           if (cut < capText.length - 1) {
@@ -211,6 +218,7 @@
                 const frac = Math.max(0, Math.min(1, (cut - acc) / Math.max(1, b.str.length)));
                 const cx = b.x0 + (b.x1 - b.x0) * frac + 1;
                 masks.push([cx, b.y0 - 1, X1 + 1, b.y1 + 1]);
+                keepBot = b.y1;
                 cap.blk.filter(o => o.y0 > b.y1 - 1).forEach(o => masks.push([X0 - 1, o.y0 - 1, X1 + 1, o.y1 + 1]));
                 break;
               }
@@ -221,9 +229,45 @@
         }
         const im = crop(X0, Y0, X1, Y1, masks);
         if (!im) continue;
+        // 캡션을 뺀 그림만 (슬라이드에서는 그림을 크게 넣고 캡션은 글자로 따로 단다)
+        let ax0 = tight[0] - 4, ax1 = tight[2] + 4;
+        if (splitR) ax1 = Math.min(ax1, cx1);
+        if (splitL) ax0 = Math.max(ax0, cx0);
+        // 그림 맨 위의 머리 줄·잘린 앞 글줄은 떼어 낸다 (학회 그림 액자 위로 앞 캡션 끝이 걸려 나오는 경우 등)
+        // 1) 맨 위 띠: 폭의 80% 넘게 걸치거나 원문 글줄과 겹치는 5pt 이하 띠 다음에 1.5pt 넘는 빈칸 → 그 아래부터
+        let artTop = tight[1];
+        for (let rep = 0; rep < 2; rep++) {
+          let y = artTop, band = 0;
+          while (y < tight[3] && ink(ax0, y, ax1, y + 0.5)) { y += 0.5; band += 0.5; }
+          const bb = ink(ax0, artTop, ax1, artTop + band);
+          const isText = bb && lines.some(l => l.y1 > artTop - 1 && l.y0 < artTop + band + 1 && Math.min(l.x1, ax1) - Math.max(l.x0, ax0) > 5);
+          if (!bb || band > 5 || ((bb[2] - bb[0]) < (ax1 - ax0) * 0.8 && !isText)) break;
+          let g = 0;
+          while (y < tight[3] && !ink(ax0, y, ax1, y + 0.5)) { y += 0.5; g += 0.5; }
+          if (g < 1.5 || y >= tight[3]) break;
+          artTop = y;
+        }
+        // 2) 맨 위 8pt 안에 폭 전체(90%↑)를 가로지르는 선이 있고, 그 위 줄들이 거의 비어 있으면(10% 미만, 또는 같은 가로선) 그 선부터
+        {
+          const p0 = Math.floor(artTop * SCALE), p1 = Math.min(Math.floor((artTop + 8) * SCALE), Math.floor(tight[3] * SCALE) - 1);
+          let rule = -1;
+          for (let py = p0; py <= p1; py++) if (rowCover(ax0, ax1, py) >= 0.9) { if (rule < 0 || py > rule + 1) rule = py; } else if (rule >= 0 && py === rule + 1) { /* 선 끝 */ }
+          // rule: 마지막 가로선 띠의 시작 줄
+          if (rule > p0) {
+            let start = rule; while (start - 1 > p0 && rowCover(ax0, ax1, start - 1) >= 0.9) start--;
+            let clean = true;
+            for (let py = p0; py < start; py++) { const c = rowCover(ax0, ax1, py); if (c >= 0.1 && c < 0.9) { clean = false; break; } }
+            if (clean) artTop = start / SCALE + 4;              // crop()에서 4pt 위로 여유를 두므로 보정
+          }
+        }
+        const art = crop(ax0, artTop - 4, ax1, cap.kind === 'fig' ? Math.min(tight[3] + 3, capTop - 1) : tight[3] + 3, []);
+        // 캡션만 따로 (원문 모양 그대로: μ·√·아래첨자 유지). pt = 캡션 글자 크기 → 슬라이드에서 크기를 맞추는 기준
+        const capIm = crop(capX0 - 2, capTop - 1.5, capX1 + 2, keepBot + 1.5, masks);
+        const capPt = cap.blk.map(b => b.h).sort((a, b) => a - b)[Math.floor(cap.blk.length / 2)] || 8;
+        if (capIm) capIm.pt = capPt;
         if (cap.kind === 'tab') done.push({ x0: X0, x1: X1, y0: Y0, y1: Y1 });
         const num = cap.kind === 'fig' ? +L.str.match(FIG)[2].split('.').pop() : roman(L.str.match(TAB)[1]);
-        out.push({ kind: cap.kind, num, page: p, caption: capText, ...im });
+        out.push({ kind: cap.kind, num, page: p, caption: capText.trim(), ...im, art, cap: capIm });
       }
 
       // ---- 수식: 단 오른쪽 끝의 "(N)" ----

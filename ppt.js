@@ -91,6 +91,30 @@
     s.addImage({ data: im.data, x: bx + (bw - w) / 2, y: by + (bh - h) / 2, w, h });
   }
 
+  // 그림과 캡션을 따로 놓는다: 캡션은 원문 글자 크기에 상관없이 슬라이드에서 12pt 높이가 되게 (넘치면 칸 폭에 맞춰 줄임),
+  // 그림은 남은 칸에 가로세로비를 지켜 최대로 (단, 원문 크기의 2.5배까지만 — 더 키우면 흐려진다).
+  // 그림 아래에 캡션(표는 위), 둘을 한 덩어리로 칸의 세로 가운데에 둔다. 캡션을 따로 못 잘랐으면 예전처럼 한 장으로.
+  const CAP_PT = 12, MAX_UP = 2.5, PX_PER_PT = 3;
+  function placeFigure(s, f, bx, by, bw, bh) {
+    if (!f.art || !f.art.data || !f.cap || !f.cap.data) return fit(s, f, bx, by, bw, bh);
+    let k = CAP_PT / (f.cap.pt || 8);
+    let cw = f.cap.w / PX_PER_PT / 72 * k, ch = f.cap.h / PX_PER_PT / 72 * k;
+    if (cw > bw) { ch *= bw / cw; cw = bw; }
+    const gap = 0.1, room = bh - ch - gap;
+    const natW = f.art.w / PX_PER_PT / 72, natH = f.art.h / PX_PER_PT / 72;
+    const scale = Math.min(bw / natW, room / natH, MAX_UP);
+    const fw = natW * scale, fh = natH * scale;
+    const top = by + (bh - (fh + gap + ch)) / 2;
+    const fx = bx + (bw - fw) / 2, cx = bx + (bw - cw) / 2;
+    if (f.kind === 'tab') {
+      s.addImage({ data: f.cap.data, x: cx, y: top, w: cw, h: ch });
+      s.addImage({ data: f.art.data, x: fx, y: top + ch + gap, w: fw, h: fh });
+    } else {
+      s.addImage({ data: f.art.data, x: fx, y: top, w: fw, h: fh });
+      s.addImage({ data: f.cap.data, x: cx, y: top + fh + gap, w: cw, h: ch });
+    }
+  }
+
   // 식 이미지: 원문 글자 크기의 약 1.8배(키워드 글자와 비슷한 크기)로 맞춰 위에서부터 쌓는다. 칸보다 크면 함께 줄인다. 쓴 높이(in)를 돌려준다.
   const EQ_IN_PER_PX = 1.8 / (3 * 72);            // figs.js는 PDF를 3배로 그린다
   function eqSizes(eqs, w, maxH) {
@@ -172,8 +196,13 @@
         const fig = findFigure(figs, sl.figure);
         const eqs = findEquations(figs, sl.equations);
         if (sl.figure) {
-          // 기본: 왼쪽 그림, 오른쪽 키워드, 키워드 바로 아래 식 (오른쪽 열이 위에서부터 한 덩어리로 읽히게)
-          const GAP = 0.25, TOP = 1.3, BOTTOM = 6.8, FX = 0.45, FY = 1.2, FW = 6.95, FH = 5.6;
+          // 왼쪽: 원문 그림(+캡션), 오른쪽: 키워드, 키워드 바로 아래 식 (오른쪽 열이 위에서부터 한 덩어리로 읽히게)
+          if (fig) placeFigure(s, fig, 0.45, 1.2, 6.95, 5.6);
+          else {
+            s.addShape(p.ShapeType.rect, { x: 0.45, y: 1.2, w: 6.95, h: 5.6, fill: { color: 'F4F4F4' }, line: { color: 'CCCCCC', width: 0.75, dashType: 'dash' } });
+            s.addText(`${sl.figure}${sl.figure_page ? `  (p.${sl.figure_page})` : ''}`, { x: 0.45, y: 3.5, w: 6.95, h: 1.0, fontFace: F, fontSize: 14, color: '888888', align: 'center', valign: 'middle', isTextBox: true });
+          }
+          const GAP = 0.25, TOP = 1.3, BOTTOM = 6.8;
           // 키워드는 14pt 이상을 지킨다: 안 들어가면 식을 먼저 줄인다 (식 칸 2.6 → 1.4in)
           let plan, room, sz;
           for (const cap of [2.6, 2.2, 1.8, 1.4]) {
@@ -182,30 +211,9 @@
             sz = kwSize(kw, 5.2, room, [16, 14, 13, 12, 11]);
             if (sz >= 14 || !eqs.length) break;
           }
-          // 그림이 가로로 넓어 아래가 비고 키워드가 16pt보다 작아지면: 식을 그림 아래로 (그림은 15% 넘게 줄이지 않는다)
-          let under = null;
-          if (fig && eqs.length && sz < 16) {
-            const fh = Math.min(FH, FW * fig.h / fig.w);
-            const pu = eqSizes(eqs, FW, 2.4);
-            const fhU = Math.min(fh, FH - pu.used - GAP);
-            if (fhU >= fh * 0.85) under = { plan: pu, fh: fhU };
-          }
-          if (under) {
-            const fw = Math.min(FW, under.fh * fig.w / fig.h);
-            s.addImage({ data: fig.data, x: FX + (FW - fw) / 2, y: FY, w: fw, h: under.fh });
-            placeEqs(s, eqs, FX + (FW - fw) / 2, FY + under.fh + GAP, under.plan);
-            const ksz = kwSize(kw, 5.2, BOTTOM - TOP, [16, 14, 13, 12, 11]);
-            keys(s, kw, 7.65, TOP, 5.2, Math.min(BOTTOM - TOP, textHeight(kw, 5.2, ksz)), ksz);
-          } else {
-            if (fig) fit(s, fig, FX, FY, FW, FH);
-            else {
-              s.addShape(p.ShapeType.rect, { x: FX, y: FY, w: FW, h: FH, fill: { color: 'F4F4F4' }, line: { color: 'CCCCCC', width: 0.75, dashType: 'dash' } });
-              s.addText(`${sl.figure}${sl.figure_page ? `  (p.${sl.figure_page})` : ''}`, { x: FX, y: 3.5, w: FW, h: 1.0, fontFace: F, fontSize: 14, color: '888888', align: 'center', valign: 'middle', isTextBox: true });
-            }
-            const kwH = Math.min(room, textHeight(kw, 5.2, sz));
-            keys(s, kw, 7.65, TOP, 5.2, kwH, sz);
-            placeEqs(s, eqs, 7.65, TOP + kwH + GAP, plan);
-          }
+          const kwH = Math.min(room, textHeight(kw, 5.2, sz));
+          keys(s, kw, 7.65, TOP, 5.2, kwH, sz);
+          placeEqs(s, eqs, 7.65, TOP + kwH + GAP, plan);
           if (!eqs.length && sl.equations && sl.equations.length)
             s.addText(`Eq. ${sl.equations.join(', ')}`, { x: 7.65, y: 6.3, w: 5.2, h: 0.4, fontFace: F, fontSize: 14, bold: true, color: K, isTextBox: true, margin: 0 });
         } else if (eqs.length) {

@@ -65,7 +65,10 @@
       const figJob = (async () => {
         const buf = new Uint8Array(await file.arrayBuffer());
         const figs = await window.extractFigures(window.pdfjsLib, buf);
-        for (const f of figs) { f.data = f.canvas.toDataURL('image/png'); f.canvas = null; }
+        for (const f of figs) {
+          f.data = f.canvas.toDataURL('image/png'); f.canvas = null;
+          for (const k of ['art', 'cap']) if (f[k]) { f[k].data = f[k].canvas.toDataURL('image/png'); f[k].canvas = null; }
+        }
         return figs;
       })().then(f => { step('figs', 'ok'); return f; }, e => { console.warn(e); step('figs', 'fail'); return []; });
       // 1단계: PDF → md
@@ -88,7 +91,8 @@
       const refJob = window.checkRefs(md, j.external_refs || [])
         .then(r => {
           refs = r;
-          md = r.md.replace(/(\(AI 초안 · [^)\n]*?)\)/, `$1 · 추천 문헌 ${r.results.length}편 Crossref·OpenAlex 확인)`);
+          const ok = r.counts.exists + r.counts.mismatch;
+          md = r.md.replace(/(\(AI 초안 · [^)\n]*?)\)/, `$1 · 추천 문헌 ${r.results.length}편 중 ${ok}편 Crossref·OpenAlex 확인${r.counts.not_found ? `, ${r.counts.not_found}편 삭제` : ''}${r.counts.error ? `, ${r.counts.error}편 조회 실패` : ''})`);
           setMd(md); step('refs', 'ok');
         },
               e => { console.warn(e); step('refs', 'fail'); });
@@ -118,7 +122,7 @@
       clearInterval(timer);
       const sec = x => Math.round(x / 1000);
       setStatus('done', `완료 (${sec(Date.now() - t0)}초: md ${sec(j.elapsed_ms)}초 + 슬라이드 ${sec(s.elapsed_ms)}초). 아래에서 두 파일을 내려받으세요.`);
-      $('meta').textContent = `모델: ${j.model}${s.model !== j.model ? ' / ' + s.model : ''} · 슬라이드 ${s.slides.length + 4}장 · 잘라낸 그림·표 ${figs.filter(f => f.kind !== 'eq').length}개, 수식 ${figs.filter(f => f.kind === 'eq').length}개 ${refs ? ` · reference list 밖 추천 문헌 ${refs.results.length}편 확인` : ''}`;
+      $('meta').textContent = `모델: ${j.model}${s.model !== j.model ? ' / ' + s.model : ''} · 슬라이드 ${s.slides.length + 4}장 · 잘라낸 그림·표 ${figs.filter(f => f.kind !== 'eq').length}개, 수식 ${figs.filter(f => f.kind === 'eq').length}개 ${refs && refs.results.length ? ` · reference list 밖 추천 문헌 ${refs.results.length}편 (확인 ${refs.counts.exists + refs.counts.mismatch}${refs.counts.not_found ? ` · 삭제 ${refs.counts.not_found}` : ''}${refs.counts.error ? ` · 조회 실패 ${refs.counts.error}` : ''})` : ''}`;
       $('result').hidden = false;
     } catch (e) {
       clearInterval(timer);
