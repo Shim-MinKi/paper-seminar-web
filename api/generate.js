@@ -126,7 +126,7 @@ export default async function handler(req, res) {
   const out = r.data;
   if (!out.md || out.md.length < 500) return fail(res, 502, 'ai_incomplete', 'AI 결과에 md가 비어 있거나 너무 짧아요. 다시 시도해 주세요.');
   // 파일만 받은 사람도 어떤 모델이 만든 결과인지 알 수 있게 md 첫머리(제목 다음 줄)에 적는다
-  const stamp = `> 생성: Paper → Seminar 웹 v0.4 · 모델 ${r.model} · ${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)} (AI 초안 — 수치와 그림 번호는 원문과 대조할 것)`;
+  const stamp = `> 생성: Paper → Seminar 웹 v0.5 · 모델 ${r.model} · ${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)} (AI 초안 — 수치와 그림 번호는 원문과 대조할 것)`;
   const lines = out.md.split('\n');
   const at = lines.findIndex(l => l.startsWith('# '));
   lines.splice(at >= 0 ? at + 1 : 0, 0, stamp);

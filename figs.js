@@ -1,0 +1,277 @@
+// figs.js — 논문 PDF에서 Figure·Table·수식(번호 붙은 식)을 잘라 이미지로 만든다. 브라우저 안에서만 동작하고 AI를 쓰지 않는다.
+// Claude 스킬(paper-seminar-ppt)의 extract_figs.py·eqcrop.py와 같은 원리:
+//   캡션 "Fig. N." / "Figure 4.5.1:" / "TABLE II"를 앵커로 삼아 Figure는 캡션 위쪽, Table은 아래쪽 영역을 자르고,
+//   본문 문단 줄과 다른 캡션을 벽으로 삼아 멈춘다. 영역 안에서 잉크(흰색이 아닌 픽셀)가 있는 범위로 좁힌다.
+//   수식은 단의 오른쪽 끝에 있는 "(N)"을 앵커로, 위아래 본문 줄 사이를 자른다.
+// 브라우저: window.extractFigures(pdfjsLib, arrayBuffer, onProgress)  /  Node 시험: module.exports
+(function (root) {
+  // 번호 뒤 마침표·쌍점 다음은 공백이어야 캡션이다 (본문의 "Figure 4.5.1 (a) reveals…"는 제외)
+  const FIG = /^(Fig\.|Figure)\s*((?:\d+\.)*\d+)\s*[.:](?=\s|$)/;
+  const TAB = /^TABLE\s+([IVXLCDM]+|\d+)\b/i;
+  const EQN = /^\((\d{1,3})\)$/;
+  const SCALE = 3;                    // 216 dpi
+  const INK = 235;                    // 이보다 어두운 픽셀을 잉크로 본다
+
+  function roman(s) {
+    if (/^\d+$/.test(s)) return +s;
+    const v = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+    let t = 0, prev = 0;
+    for (const ch of s.toUpperCase().split('').reverse()) { const x = v[ch] || 0; t += x < prev ? -x : x; prev = Math.max(prev, x); }
+    return t;
+  }
+
+  // pdf.js 텍스트 조각 → 줄 (좌표는 위쪽 기준, 단위 pt)
+  function toLines(items, H, W) {
+    const segs = items.filter(it => it.str && it.str.trim()).map(it => {
+      const [a, b, c, d, e, f] = it.transform;
+      const h = Math.hypot(c, d) || Math.hypot(a, b) || 8;
+      return { x0: e, x1: e + it.width, y0: H - f - h * 0.85, y1: H - f + h * 0.2, h, str: it.str };
+    }).sort((p, q) => (p.y0 - q.y0) || (p.x0 - q.x0));
+    const lines = [];
+    for (const s of segs) {
+      // 숨은 기호(V_BG 등 텍스트층에 없는 수식 글자)가 남기는 빈칸은 30pt까지 같은 줄로 잇는다. 단, 쪽 가운데(단 사이)를 건너 잇지 않는다.
+      const startsCap = /^\s*(Fig\.|Figure|TABLE)\s*[\dIVX]/.test(s.str);   // 나란히 놓인 다른 캡션은 잇지 않는다
+      const L = startsCap ? null : lines.find(l => Math.abs(l.y0 - s.y0) < Math.min(l.h, s.h) * 0.5 && s.x0 - l.x1 < 30 && s.x0 > l.x0 - 2 && !(l.x1 < W / 2 && s.x0 > W / 2 - 2 && s.x0 - l.x1 > 4));
+      if (L) { L.x1 = Math.max(L.x1, s.x1); L.y0 = Math.min(L.y0, s.y0); L.y1 = Math.max(L.y1, s.y1); L.str += (s.x0 - L.lastX1 > 1.5 ? ' ' : '') + s.str; L.lastX1 = s.x1; L.segs.push(s); }
+      else lines.push({ x0: s.x0, x1: s.x1, y0: s.y0, y1: s.y1, h: s.h, str: s.str, lastX1: s.x1, segs: [s] });
+    }
+    lines.forEach(l => { l.str = l.str.replace(/\s+/g, ' ').trim(); });
+    // 같은 높이(1pt 안)의 조각은 왼쪽부터 읽도록 정렬한다
+    return lines.sort((p, q) => (Math.round(p.y0) - Math.round(q.y0)) || (p.x0 - q.x0));
+  }
+
+  function titleEnd(text) {                       // 캡션 제목 문장이 끝나는 위치
+    const m = text.match(FIG);
+    if (!m) return text.length;
+    for (let i = m[0].length; i < text.length; i++) {
+      if (text[i] === '.') { const nxt = text.slice(i + 1, i + 3); if (/^\s*[A-Z(]/.test(nxt) || nxt.trim() === '') return i + 1; }
+    }
+    return text.length;
+  }
+
+  async function extractFigures(pdfjsLib, data, onProgress, makeCanvas, docOptions) {
+    makeCanvas = makeCanvas || ((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
+    const doc = await pdfjsLib.getDocument({ data, isEvalSupported: false, ...(docOptions || {}) }).promise;
+    const out = [];
+    for (let p = 1; p <= doc.numPages; p++) {
+      if (onProgress) onProgress(p, doc.numPages);
+      const page = await doc.getPage(p);
+      const vp1 = page.getViewport({ scale: 1 });
+      const W = vp1.width, H = vp1.height;
+      const lines = toLines((await page.getTextContent()).items, H, W);
+
+      // ---- 쪽 배치: 단 수, 본문 줄 폭, 텍스트 여백 ----
+      const longL = lines.filter(l => l.str.length > 40);
+      const narrow = longL.filter(l => l.x1 - l.x0 < W * 0.55), wide = longL.filter(l => l.x1 - l.x0 >= W * 0.55);
+      const twoCol = narrow.length >= wide.length;
+      const ws = (twoCol ? narrow : wide).map(l => l.x1 - l.x0).sort((a, b) => a - b);
+      const colW = ws.length ? ws[ws.length >> 1] : W * (twoCol ? 0.42 : 0.86);
+      const edges = lines.filter(l => l.str.length > 5);
+      const PL = edges.length ? Math.min(...edges.map(l => l.x0)) - 4 : W * 0.07;
+      const PR = edges.length ? Math.max(...edges.map(l => l.x1)) + 4 : W * 0.93;
+      const hs = longL.map(l => l.h).sort((a, b) => a - b);
+      const bodyH = hs.length ? hs[hs.length >> 1] : 9;            // 본문 글자 크기 (그림 속 작은 글씨와 구분)
+      // 머리글(쪽 번호·저널 이름)은 그림 영역에서 뺀다. 그림 속 작은 글씨는 머리글로 보지 않는다
+      const head = lines.filter(l => l.y1 < H * 0.07 && (/(JOURNAL|TRANSACTIONS|LETTERS|ISSCC|SESSION|CONFERENCE|VOL\.|et al\.)/i.test(l.str) || /^\d{1,5}$/.test(l.str.trim())));
+      const topLimit = head.length ? Math.max(...head.map(l => l.y1)) + 2 : 0;
+      // 본문 줄: 길고, 본문 글자 크기이고, 단어가 5개 이상 (그림 속 OCR 잡음 줄 제외)
+      const isBody = l => l.str.length >= 35 && (l.x1 - l.x0) > colW * 0.6 && l.h >= bodyH * 0.85 && (l.str.match(/[A-Za-z]{2,}/g) || []).length >= 5 && !FIG.test(l.str) && !TAB.test(l.str);
+      const isProse = l => !EQN.test(l.str.trim()) && ((l.str.match(/\b[a-z]{2,}\b/g) || []).length >= 3 || /\b(as|by|that|where|follows|is|equation)\s*:?$/.test(l.str.trim()) || /\[\d+\]\s*[.:]?$/.test(l.str.trim()));
+
+      // ---- 캡션 블록: 캡션 줄 + 바로 아래 이어지는 줄 ----
+      const caps = [];
+      lines.forEach((l, i) => {
+        const kind = FIG.test(l.str) ? 'fig' : TAB.test(l.str) ? 'tab' : null;
+        if (!kind) return;
+        const blk = [l];
+        for (let j = i + 1; j < lines.length && blk.length < 10; j++) {
+          const n = lines[j], last = blk[blk.length - 1];
+          if (n.y0 - last.y1 > last.h * 0.9) break;
+          if (n.x1 < l.x0 + 2 || n.x0 > l.x1 - 2) continue;     // 다른 단 또는 옆에 나란히 놓인 캡션
+          if (FIG.test(n.str) || TAB.test(n.str)) break;
+          if (n.y0 < last.y0 + 1) continue;
+          blk.push(n);
+          if (kind === 'fig' && /\.\s*$/.test(n.str) && blk.map(b => b.str).join(' ').length >= titleEnd(blk.map(b => b.str).join(' '))) break;
+          if (kind === 'tab' && blk.length >= 2) break;            // "TABLE II" + 제목 한 줄
+        }
+        caps.push({ kind, line: l, blk });
+      });
+      if (!caps.length && !lines.some(l => EQN.test(l.str))) continue;
+
+      // ---- 쪽 렌더링 ----
+      const vp = page.getViewport({ scale: SCALE });
+      const cv = makeCanvas(Math.ceil(vp.width), Math.ceil(vp.height));
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      const img = ctx.getImageData(0, 0, cv.width, cv.height).data;
+      const CW = cv.width;
+      const ink = (x0, y0, x1, y1) => {                // pt 영역 안 잉크 범위 [x0,y0,x1,y1] 또는 null
+        const X0 = Math.max(0, Math.floor(x0 * SCALE)), X1 = Math.min(cv.width - 1, Math.ceil(x1 * SCALE));
+        const Y0 = Math.max(0, Math.floor(y0 * SCALE)), Y1 = Math.min(cv.height - 1, Math.ceil(y1 * SCALE));
+        let a = Infinity, b = Infinity, c = -1, d = -1;
+        for (let y = Y0; y <= Y1; y += 1) for (let x = X0; x <= X1; x += 1) {
+          const k = (y * CW + x) * 4;
+          if (img[k] < INK || img[k + 1] < INK || img[k + 2] < INK) { if (x < a) a = x; if (x > c) c = x; if (y < b) b = y; if (y > d) d = y; }
+        }
+        return c < 0 ? null : [a / SCALE, b / SCALE, (c + 1) / SCALE, (d + 1) / SCALE];
+      };
+      const crop = (x0, y0, x1, y1, masks) => {
+        x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W, x1); y1 = Math.min(H, y1);
+        const w = Math.round((x1 - x0) * SCALE), h = Math.round((y1 - y0) * SCALE);
+        if (w < 20 || h < 10) return null;
+        const c2 = makeCanvas(w, h), g = c2.getContext('2d');
+        g.drawImage(cv, Math.round(x0 * SCALE), Math.round(y0 * SCALE), w, h, 0, 0, w, h);
+        g.fillStyle = '#fff';
+        for (const m of masks || []) g.fillRect((m[0] - x0) * SCALE, (m[1] - y0) * SCALE, (m[2] - m[0]) * SCALE, (m[3] - m[1]) * SCALE);
+        return { canvas: c2, w, h };
+      };
+      const hOverlap = (l, x0, x1) => Math.min(l.x1, x1) - Math.max(l.x0, x0) > 15;
+
+      // ---- Figure·Table ----
+      const done = [];                                   // 이미 자른 표 영역: 그림이 위로 자랄 때 벽이 된다
+      caps.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'tab' ? -1 : 1));
+      for (const cap of caps) {
+        const L = cap.line;
+        const straddle = twoCol && L.x0 < W / 2 - 8 && L.x1 > W / 2 + 8;
+        let cx0, cx1;
+        if (!twoCol || straddle) { cx0 = PL; cx1 = PR; }
+        else if ((L.x0 + L.x1) / 2 < W / 2) { cx0 = PL; cx1 = W / 2; } else { cx0 = W / 2; cx1 = PR; }
+        // 같은 줄에 다른 캡션이 나란히 있으면(학회 digest의 2열 그림) 그 사이에서 나눈다
+        let splitR = null, splitL = null;
+        for (const o of caps) {
+          if (o === cap) continue;
+          const ol = o.line;
+          if (Math.min(ol.y1, L.y1) - Math.max(ol.y0, L.y0) <= 2) continue;
+          if (ol.x0 >= L.x1 - 2) { cx1 = Math.min(cx1, ol.x0 - 3); splitR = ol.x0; }
+          else if (ol.x1 <= L.x0 + 2) { cx0 = Math.max(cx0, L.x0 - 6); splitL = L.x0; }
+        }
+        for (const l of lines) {                         // 숨은 기호 때문에 따로 잡힌 같은 줄 조각도 캡션에 넣는다
+          if (cap.blk.includes(l) || l.x0 < cx0 - 2 || l.x1 > cx1 + 2) continue;
+          if (cap.blk.some(b => Math.min(b.y1, l.y1) - Math.max(b.y0, l.y0) > Math.min(b.h, l.h) * 0.5)) cap.blk.push(l);
+        }
+        const capTop = Math.min(...cap.blk.map(b => b.y0)), capBot = Math.max(...cap.blk.map(b => b.y1));
+        const capX0 = Math.min(...cap.blk.map(b => b.x0)), capX1 = Math.max(...cap.blk.map(b => b.x1));
+        const walls = lines.filter(l => hOverlap(l, cx0, cx1) && !cap.blk.includes(l) && (isBody(l) || FIG.test(l.str) || TAB.test(l.str)))
+          .concat(done.filter(d => hOverlap(d, cx0, cx1)));
+        const otherCaps = caps.filter(c => c !== cap).flatMap(c => c.blk);
+        let y0, y1;
+        if (cap.kind === 'fig') {
+          const above = walls.concat(otherCaps.filter(b => hOverlap(b, cx0, cx1))).filter(l => l.y1 <= capTop + 1);
+          y0 = Math.max(topLimit, above.length ? Math.max(...above.map(l => l.y1)) + 2.5 : 0);   // 윗줄 글자의 아래 꼬리까지 피한다
+          y1 = capTop - 0.5;
+        } else {
+          const below = walls.concat(otherCaps.filter(b => hOverlap(b, cx0, cx1))).filter(l => l.y0 >= capBot - 1);
+          y0 = capBot + 0.5;
+          y1 = below.length ? Math.min(...below.map(l => l.y0)) - 1 : H;
+          // 표는 글자로 된 칸이 이어지는 데까지만 (줄 사이 14pt 넘게 비면 표가 끝났다고 본다)
+          const cells = lines.filter(l => hOverlap(l, cx0, cx1) && l.y0 >= capBot - 1 && l.y1 <= y1 + 1 && !cap.blk.includes(l))
+            .sort((a, b) => a.y0 - b.y0);
+          if (cells.length && cells[0].y0 - capBot < 30) {
+            let last = cells[0].y1;
+            for (const c of cells.slice(1)) { if (c.y0 - last > 14) break; last = Math.max(last, c.y1); }
+            y1 = Math.min(y1, last + 6);
+          }
+        }
+        // 나란히 놓인 그림 사이: 잉크가 없는 세로 틈을 찾아 그 자리에서 자른다
+        const yA = cap.kind === 'fig' ? y0 : capTop, yB = cap.kind === 'fig' ? capBot : y1;
+        if (splitR) for (let x = splitR - 1; x > splitR - 25; x -= 0.5) if (!ink(x, yA, x + 0.5, yB)) { cx1 = x; break; }
+        if (splitL) for (let x = splitL - 1; x < splitL + 15; x += 0.5) if (!ink(x - 0.5, yA, x, yB)) { cx0 = x; break; }
+        const body = ink(cx0, y0, cx1, y1);
+        if (!body || body[3] - body[1] < 12) continue;
+        // 본문 줄을 벽으로 막았지만 그 사이 큰 빈칸 너머의 다른 내용은 버린다 (세로 28pt 이상 빈칸)
+        let [bx0, by0, bx1, by1] = body;
+        const rows = [];
+        for (let y = by0; y < by1; y += 2) rows.push(!!ink(bx0, y, bx1, y + 2));
+        if (cap.kind === 'fig') {               // 캡션 쪽에서부터 위로 이어진 덩어리만
+          let gap = 0, top = by1;
+          for (let i = rows.length - 1; i >= 0; i--) { if (rows[i]) { gap = 0; top = by0 + i * 2; } else if ((gap += 2) > 28) break; }
+          by0 = top;
+        } else {
+          let gap = 0, bot = by0;
+          for (let i = 0; i < rows.length; i++) { if (rows[i]) { gap = 0; bot = by0 + i * 2 + 2; } else if ((gap += 2) > 7) break; }   // 표는 촘촘하다: 7pt 넘는 빈칸에서 끊는다
+          by1 = bot;
+        }
+        const tight = ink(cx0, by0, cx1, by1) || [bx0, by0, bx1, by1];
+        let X0 = Math.min(tight[0], capX0) - 4, X1 = Math.max(tight[2], capX1) + 4;
+        if (splitR) X1 = Math.min(X1, cx1);
+        if (splitL) X0 = Math.max(X0, cx0);
+        const Y0 = Math.max(y0 - (cap.kind === 'fig' ? 0 : 6), Math.min(tight[1], capTop) - 4), Y1 = Math.max(tight[3], capBot) + 3;
+        // Figure 캡션은 제목 문장까지만 남기고 뒤 문장은 흰색으로 가린다
+        const masks = [];
+        cap.blk.sort((a, b) => (Math.round(a.y0) - Math.round(b.y0)) || (a.x0 - b.x0));
+        let capText = cap.blk.map(b => b.str).join(' ');
+        if (cap.kind === 'fig') {
+          const cut = titleEnd(capText);
+          if (cut < capText.length - 1) {
+            let acc = 0;
+            for (const b of cap.blk) {
+              const end = acc + b.str.length;
+              if (cut <= end) {
+                const frac = Math.max(0, Math.min(1, (cut - acc) / Math.max(1, b.str.length)));
+                const cx = b.x0 + (b.x1 - b.x0) * frac + 1;
+                masks.push([cx, b.y0 - 1, X1 + 1, b.y1 + 1]);
+                cap.blk.filter(o => o.y0 > b.y1 - 1).forEach(o => masks.push([X0 - 1, o.y0 - 1, X1 + 1, o.y1 + 1]));
+                break;
+              }
+              acc = end + 1;
+            }
+            capText = capText.slice(0, cut);
+          }
+        }
+        const im = crop(X0, Y0, X1, Y1, masks);
+        if (!im) continue;
+        if (cap.kind === 'tab') done.push({ x0: X0, x1: X1, y0: Y0, y1: Y1 });
+        const num = cap.kind === 'fig' ? +L.str.match(FIG)[2].split('.').pop() : roman(L.str.match(TAB)[1]);
+        out.push({ kind: cap.kind, num, page: p, caption: capText, ...im });
+      }
+
+      // ---- 수식: 단 오른쪽 끝의 "(N)" ----
+      const eqs = [];
+      for (const l of lines) for (const s of l.segs) {
+        const m = s.str.trim().match(EQN);
+        if (!m) continue;
+        const inLeft = twoCol && s.x1 < W / 2 + 5;
+        const colR = twoCol ? (inLeft ? Math.max(...lines.filter(q => isBody(q) && q.x1 < W / 2 + 5).map(q => q.x1), W / 2 - 10) : PR - 4) : PR - 4;
+        if (s.x1 < colR - 25) continue;                                  // 문장 속 "(3)" 인용은 제외
+        const lineHasText = l.str.replace(/\(\d+\)\s*$/, '').trim().length > 40 && isBody(l);
+        if (lineHasText) continue;
+        eqs.push({ n: +m[1], s, left: inLeft });
+      }
+      const used = new Set();
+      for (const e of eqs) {
+        if (used.has(e)) continue;
+        const cx0 = twoCol ? (e.left ? PL : W / 2) : PL, cx1 = twoCol ? (e.left ? W / 2 : PR) : PR;
+        // 벽: 본문 줄과 산문 줄("where ... is", "can be expressed as" 등 단어 3개 이상)
+        const walls = lines.filter(l => hOverlap(l, cx0, cx1) && (isBody(l) || isProse(l)) && !l.segs.includes(e.s));
+        const up = walls.filter(l => l.y1 <= e.s.y0 + 1), dn = walls.filter(l => l.y0 >= e.s.y1 - 1);
+        let y0 = Math.max(topLimit, up.length ? Math.max(...up.map(l => l.y1)) + 0.5 : 0);
+        let y1 = dn.length ? Math.min(...dn.map(l => l.y0)) - 0.5 : H;
+        // 식 번호 줄에서 위아래로 이어진 잉크만 (빈칸 8pt 이상이면 끊는다)
+        const mid = (e.s.y0 + e.s.y1) / 2;
+        let a = mid, b = mid, gap = 0;
+        for (let y = mid; y > y0; y -= 1) { if (ink(cx0, y - 1, cx1, y)) { gap = 0; a = y - 1; } else if (++gap > 8) break; }
+        gap = 0;
+        for (let y = mid; y < y1; y += 1) { if (ink(cx0, y, cx1, y + 1)) { gap = 0; b = y + 1; } else if (++gap > 8) break; }
+        y0 = Math.max(y0, a); y1 = Math.min(y1, b);
+        const group = eqs.filter(o => o.left === e.left && o.s.y0 >= y0 - 2 && o.s.y1 <= y1 + 2);
+        if (!group.includes(e)) group.push(e);
+        group.forEach(o => used.add(o));
+        const box = ink(cx0, y0, cx1, y1);
+        if (!box || box[3] - box[1] > 200) continue;                      // 너무 크면 수식 블록이 아니다
+        const im = crop(box[0] - 3, Math.max(box[1] - 3, y0), box[2] + 3, Math.min(box[3] + 3, y1));
+        if (!im) continue;
+        const nums = group.map(o => o.n).sort((a, b) => a - b);
+        out.push({ kind: 'eq', num: nums[0], nums, page: p, caption: `(${nums.join('), (')})`, ...im });
+      }
+      page.cleanup();
+    }
+    // 같은 번호가 여러 번 나오면(본문 인용을 잘못 잡은 경우) 첫 번째만 남긴다
+    const seen = new Set();
+    return out.filter(f => { const k = f.kind + f.num; if (seen.has(k)) return false; seen.add(k); return true; })
+      .sort((a, b) => (a.kind > b.kind ? 1 : a.kind < b.kind ? -1 : a.num - b.num));
+  }
+
+  const api = { extractFigures, toLines };
+  if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);
+})(typeof window !== 'undefined' ? window : globalThis);

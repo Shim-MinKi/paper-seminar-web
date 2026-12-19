@@ -59,7 +59,14 @@
     try {
       step('upload', 'now');
       const b64 = await toB64(file);
-      step('upload', 'ok'); step('md', 'now');
+      step('upload', 'ok'); step('md', 'now'); step('figs', 'now');
+      // 그림 추출은 AI 단계와 동시에 브라우저에서 돈다. 실패해도 PPT는 그림 자리 표시로 만든다.
+      const figJob = (async () => {
+        const buf = new Uint8Array(await file.arrayBuffer());
+        const figs = await window.extractFigures(window.pdfjsLib, buf);
+        for (const f of figs) { f.data = f.canvas.toDataURL('image/png'); f.canvas = null; }
+        return figs;
+      })().then(f => { step('figs', 'ok'); return f; }, e => { console.warn(e); step('figs', 'fail'); return []; });
       // 1단계: PDF → md
       const j = await post('/api/generate', { pdf_base64: b64, filename: file.name, model });
       mdBlob = new Blob([j.md], { type: 'text/markdown;charset=utf-8' });
@@ -71,13 +78,14 @@
       catch (e) { $('dl-ppt').disabled = true; $('result').hidden = false; throw new Error('md는 완성됐어요 (위에서 내려받을 수 있어요). 슬라이드 단계에서 문제가 생겼어요: ' + e.message); }
       step('slides', 'ok'); step('ppt', 'now');
       result = { ...j, slides: s.slides };
-      pptBlob = await window.buildPptx(result);
+      const figs = await figJob;
+      pptBlob = await window.buildPptx(result, figs);
       $('dl-ppt').disabled = false;
       step('ppt', 'ok');
       clearInterval(timer);
       const sec = x => Math.round(x / 1000);
       setStatus('done', `완료 (${sec(Date.now() - t0)}초: md ${sec(j.elapsed_ms)}초 + 슬라이드 ${sec(s.elapsed_ms)}초). 아래에서 두 파일을 내려받으세요.`);
-      $('meta').textContent = `모델: ${j.model}${s.model !== j.model ? ' / ' + s.model : ''} · 슬라이드 ${s.slides.length + 4}장 · reference list 밖 추천 문헌 ${j.external_refs.length}편 (확인 전)`;
+      $('meta').textContent = `모델: ${j.model}${s.model !== j.model ? ' / ' + s.model : ''} · 슬라이드 ${s.slides.length + 4}장 · 잘라낸 그림·표 ${figs.filter(f => f.kind !== 'eq').length}개, 수식 ${figs.filter(f => f.kind === 'eq').length}개 · reference list 밖 추천 문헌 ${j.external_refs.length}편 (확인 전)`;
       $('result').hidden = false;
     } catch (e) {
       clearInterval(timer);
