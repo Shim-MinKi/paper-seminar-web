@@ -3,7 +3,7 @@
 // 그래서 슬라이드의 수치·조건은 md에 있는 것만 쓸 수 있다 (SKILL.md 원칙 "md가 설계도다").
 import { fail, readBody, pickModel, generate } from './_gemini.js';
 
-const SLIDE_PROMPT = `아래 학습경로 md 하나만 보고 영어 세미나 슬라이드 계획을 만든다. 논문 원문은 주어지지 않는다.
+export const SLIDE_PROMPT = `아래 학습경로 md 하나만 보고 영어 세미나 슬라이드 계획을 만든다. 논문 원문은 주어지지 않는다.
 
 [원칙]
 - 슬라이드의 수치·조건·비교·설계값은 md에 적힌 것만 쓴다. md에 없는 숫자를 쓰지 않는다.

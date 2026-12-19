@@ -53,6 +53,8 @@
   table.check td:first-child { white-space:nowrap; font-variant-numeric:tabular-nums; }
   table.check .tag { font-size:12px; padding:1px 6px; border-radius:4px; white-space:nowrap; }
   .tag.bad { background:#fdf1f0; color:var(--bad); } .tag.ok { background:#f1f8f1; color:var(--ok); } .tag.warn { background:#fdf6e9; color:var(--warn); }
+  h3 { font-size:15px; margin:20px 0 8px; }
+  details.doc { margin:6px 0; }
   details summary { cursor:pointer; font-size:14px; color:var(--sub); margin:6px 0; }
   footer { color:var(--sub); font-size:12.5px; text-align:center; padding:20px 0 40px; }
 </style>
@@ -61,7 +63,7 @@
 <header>
   <div class="wrap">
     <h1>Paper → Seminar<span>논문 PDF 한 편으로 학습경로 md와 세미나 PPT 만들기</span></h1>
-    <nav><a href="#run" class="on">실행</a><a href="#guide">사용 안내</a></nav>
+    <nav><a href="#run" class="on">실행</a><a href="#guide">사용 안내</a><a href="#docs">자료</a></nav>
   </div>
 </header>
 
@@ -137,6 +139,32 @@
       <tr><th>주의</th><td>AI 초안이므로 수치·그림 번호는 원문과 대조. 이미 출판된 논문만 올리기. PDF는 서버에 저장되지 않음</td></tr>
     </table>
   </section>
+  <section class="card" id="docs">
+    <h2>자료</h2>
+
+    <h3>처리 순서</h3>
+    <table>
+      <tr><th style="width:44px">1</th><td>PDF 확인 (PDF 형식, 3 MB 이하)</td><td class="muted">브라우저</td></tr>
+      <tr><th>2</th><td>그림·표·수식 잘라내기: 캡션("Fig. N", "TABLE N", "(N)")을 찾아 원문에서 잘라냄</td><td class="muted">브라우저 · AI 사용 안 함</td></tr>
+      <tr><th>3</th><td>1단계: 논문 PDF를 읽고 학습경로 md 작성 (아래 md 지침)</td><td class="muted">Gemini</td></tr>
+      <tr><th>4</th><td>md의 숫자+단위를 원문과 대조해 부호·배율 오류를 원문대로 고침</td><td class="muted">브라우저 · AI 사용 안 함</td></tr>
+      <tr><th>5</th><td>reference list 밖 추천 문헌을 Crossref·OpenAlex에서 확인해 서지를 고치거나 지움</td><td class="muted">브라우저 · AI 사용 안 함</td></tr>
+      <tr><th>6</th><td>2단계: 고친 md만 보고 슬라이드 구성 (아래 슬라이드 지침, 논문 PDF는 보내지 않음)</td><td class="muted">Gemini</td></tr>
+      <tr><th>7</th><td>PPT 만들기: 슬라이드 키워드 숫자를 md에 맞추고, 잘라낸 그림·캡션·수식을 넣음</td><td class="muted">브라우저 · AI 사용 안 함</td></tr>
+    </table>
+
+    <h3>지침·workflow 파일</h3>
+    <details class="doc" data-src="prompt-md"><summary>1단계 md 지침 (Gemini에 보내는 원문 그대로)</summary><pre class="preview">불러오는 중…</pre></details>
+    <details class="doc" data-src="prompt-slides"><summary>2단계 슬라이드 지침 (Gemini에 보내는 원문 그대로)</summary><pre class="preview">불러오는 중…</pre></details>
+    <details class="doc" data-src="readme"><summary>README (파일 구성, 판정 규칙, 변경 기록)</summary><pre class="preview">불러오는 중…</pre></details>
+
+    <h3>예시 입력과 기대 출력</h3>
+    <table id="example">
+      <tr><th style="width:120px">입력</th><td id="ex-input">준비 중</td></tr>
+      <tr><th>기대 출력</th><td id="ex-output">준비 중</td></tr>
+    </table>
+    <p class="muted">예시 결과도 AI 초안이에요. 같은 논문을 다시 실행하면 문장은 조금씩 달라질 수 있어요.</p>
+  </section>
 </main>
 <footer>AI+X: 연구자를 위한 생성형 AI · 2026-2 기말 프로젝트 · v0.10</footer>
 
@@ -147,6 +175,7 @@
 <script src="figs.js"></script>
 <script src="numcheck.js"></script>
 <script src="refcheck.js"></script>
+<script src="docs.js"></script>
 <script src="ppt.js"></script>
 <script src="app.js"></script>
 </body>

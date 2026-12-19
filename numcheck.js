@@ -201,16 +201,16 @@
   }
 
   // ---------- 원문에 없는 배율 표현 ("25배 향상", "25-fold", "10× improvement") ----------
-  // 원문 텍스트에 같은 숫자가 ×·times·fold와 함께 나오면 원문 표현이므로 둔다. 없으면 AI가 계산한 값으로 본다.
   const RATIO = /(\d+(?:\.\d+)?)\s*(?:배|-?\s?fold|times(?=\s+(?:higher|lower|better|smaller|larger|improve|reduc))|[×x](?!\s*\d))|[×x]\s?(\d+(?:\.\d+)?)(?=\s*(?:향상|개선|감소|증가|improvement|reduction|better|higher|lower|smaller|larger))/giu;
   function ratiosIn(text) {
     const out = [];
     for (const m of text.matchAll(RATIO)) out.push({ text: m[0].trim(), num: m[1] || m[2], index: m.index });
     return out;
   }
+  // 원문 표현 방식이 다양하고("factor of 100", "20× smaller"에서 ×가 텍스트에서 빠짐) 식·그림 안에 있을 수도 있어,
+  // 그 숫자가 원문 텍스트 어디에도 없을 때만 AI가 계산한 값으로 본다 (맞는 표현을 지우지 않도록 보수적으로).
   function ratioInPaper(num, pages) {
-    const n = esc(num);
-    const re = new RegExp(`(?<![\\d.])${n}\\s*(?:×|x|times|-?\\s?fold)|(?:×|x)\\s?${n}(?![\\d.])`, 'i');
+    const re = new RegExp(`(?<![\\d.])${esc(num)}(?![\\d]|\\.\\d)`);
     return pages.some(pg => re.test(pg.text));
   }
   // md: 괄호 안의 배율 표현은 괄호째 지우고, 문장 속 표현은 남겨서 알린다 (문장을 지우면 맞는 내용까지 사라지므로)
@@ -241,6 +241,47 @@
     return { lines: kept, dropped };
   }
 
-  const api = { checkNumbers, fixText, fixLinesByMd, fixRatios, dropRatioLines, ratiosIn, ratioInPaper, mdPairs, loadPages, splitUnit };
+  // ---------- 표 칸 부호 검사 ("±0.08" ↔ 원문 표 "+0.08") ----------
+  // 원문 표가 그림이어도 IEEE PDF에는 글자층(OCR)이 있는 경우가 많다. 참고문헌 목록은 빼고(제목에 같은 숫자가 다른 부호로
+  // 나올 수 있다) 찾는다. 잘못 고치지 않도록: 부호가 붙은 칸 값만, 원문에 같은 숫자가 부호와 함께 한 가지 부호로만
+  // 나올 때만 고친다. 범위 대시("1.2 - 2.5")는 부호로 보지 않는다. 원문에 부호 없이만 있거나 부호가 섞이면 그대로 둔다.
+  const REF_HEAD = /\b(?:References|REFERENCES)\b[:\s]/;
+  const noRefs = pages => pages.map(pg => { const m = pg.text.match(REF_HEAD); return m ? pg.text.slice(0, m.index) : pg.text; });
+  const TSIGN = /(?:^|[\s(<>|,])([±+−–-])\s?(\d+(?:\.\d+)?)/g;           // 칸 안의 부호 붙은 숫자 (앞이 숫자면 범위 대시)
+  // 원문에서 같은 숫자의 부호를 모은다. − 계열은 앞이 숫자면 범위 대시로 보고 뺀다(± · +는 "1.8±10%"처럼 숫자 뒤에 붙어도 부호).
+  // 같은 숫자라도 뒤에 붙은 단위가 다르면(10% ↔ −10 °C) 다른 값이므로, md 칸에서 숫자 뒤에 오는 글자(unit)가 있으면 원문도 같아야 한다.
+  function signsInPaper(num, unit, texts) {
+    const re = new RegExp(`(?:(?<![\\d.]\\s?)([−–-])|([±+]))\\s{0,2}(?<![\\d.])${esc(num)}(?![\\d]|\\.\\d)\\s*(\\S?)`, 'g');
+    const out = [];
+    texts.forEach(t => {
+      for (const m of t.matchAll(re)) {
+        if (unit && m[3] !== unit) continue;
+        out.push(m[2] ? m[2] : '-');
+      }
+    });
+    return out;
+  }
+  function fixTableSigns(md, pages) {
+    const texts = noRefs(pages);
+    const [body, refs] = splitBody(md);
+    const fixes = [], mixed = [];
+    const lines = body.split('\n').map(l => {
+      if (!l.trimStart().startsWith('|') || /^\s*\|[\s:|-]+\|\s*$/.test(l) || isCitation(l)) return l;
+      return l.replace(TSIGN, (all, sg, num, off, str) => {
+        const mdSign = sg === '±' ? '±' : sg === '+' ? '+' : '-';
+        const next = (str.slice(off + all.length).match(/^\s*(\S?)/) || ['', ''])[1];
+        const unit = /[%°A-Za-zμΩ]/.test(next) ? next : '';                  // 칸 경계(|, <br>, 쉼표)면 단위 없음
+        const found = uniq(signsInPaper(num, unit, texts));
+        if (!found.length || found.includes(mdSign)) return all;            // 원문에 부호 붙은 같은 값이 없거나 같으면 그대로
+        if (found.length > 1) { mixed.push(`${sg}${num}`); return all; }      // 부호가 섞이면 고치지 않는다
+        const to = found[0] === '-' ? '−' : found[0];
+        fixes.push({ from: `${sg}${num}`, to: `${to}${num}` });
+        return all.replace(`${sg}`, to);
+      });
+    });
+    return { text: lines.join('\n') + refs, fixes, mixed };
+  }
+
+  const api = { checkNumbers, fixText, fixLinesByMd, fixRatios, fixTableSigns, dropRatioLines, ratiosIn, ratioInPaper, mdPairs, loadPages, splitUnit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -43,8 +43,9 @@
   function keys(s, items, x, y, w, h, sz) {
     const all = [];
     items.forEach((t, i) => {
-      const sub = t.startsWith('- ');
-      const r = runs(t.replace(/^- /, ''), { bullet: sub ? { indent: 16 } : false, indentLevel: sub ? 1 : 0 }, { bold: !sub });
+      // "- 항목" = 불릿, 앞에 공백을 두고 "  - 항목"이면 한 단계 더 들어간 불릿 (AI가 들여쓰기를 섞어 보내도 소제목처럼 굵게 나오지 않게)
+      const m = t.match(/^(\s*)[-–•]\s+/), sub = !!m, lvl = !m ? 0 : m[1].length >= 2 ? 2 : 1;
+      const r = runs(t.replace(/^\s*[-–•]\s+/, ''), { bullet: sub ? { indent: 16 } : false, indentLevel: lvl }, { bold: !sub });
       r[r.length - 1].options.breakLine = (i !== items.length - 1);
       all.push(...r);
     });
@@ -66,10 +67,10 @@
     const plain = t => tex2uni(t).replace(/[_^]\{([^}]*)\}/g, '$1');
     let pt = 0;
     for (const t of items) {
-      const sub = t.startsWith('- ');
-      const width = w * 72 - (sub ? 34 : 0);
+      const m = t.match(/^(\s*)[-–•]\s+/), sub = !!m;
+      const width = w * 72 - (!m ? 0 : m[1].length >= 2 ? 56 : 34);
       let lines = 1, cur = '';
-      for (const word of plain(t.replace(/^- /, '')).split(/\s+/)) {
+      for (const word of plain(t.replace(/^\s*[-–•]\s+/, '')).split(/\s+/)) {
         const next = cur ? cur + ' ' + word : word;
         if (cur && measure(next, sz, !sub) > width) { lines++; cur = word; } else cur = next;
       }
