@@ -66,7 +66,7 @@
 
     <div class="drop" id="drop" tabindex="0" role="button" aria-label="PDF 파일 선택">
       <strong>여기에 PDF를 끌어다 놓거나 눌러서 선택</strong>
-      <small>PDF 1개 · 3 MB 이하 · 이미 출판된 논문만 (아래 주의사항 참고)</small>
+      <small>PDF 1개 · 3 MB 이하 · 이미 출판된 논문만<br>회로 분야 IEEE 논문(JSSC, ISSCC)으로 시험함</small>
       <input type="file" id="file" accept="application/pdf,.pdf" hidden>
     </div>
     <div class="file" id="fileinfo"></div>
@@ -108,13 +108,13 @@
   </section>
 
   <section class="card" id="guide">
-    <h2>사용 안내 (요약)</h2>
+    <h2>사용 안내</h2>
     <table>
-      <tr><th style="width:120px">입력</th><td>논문 PDF 1편 (3 MB 이하). 회로 분야 IEEE 저널(JSSC 등)·학회(ISSCC 등) 논문에서 확인했어요.</td></tr>
-      <tr><th>출력</th><td><b>&lt;논문&gt;_Learning_Path.md</b> — 논문 한눈에, 배경지식, 핵심 개념, 측정 결과, Figure 색인, 참고문헌<br><b>&lt;논문&gt;_Seminar.pptx</b> — 흰 배경·Arial·영어 키워드, Key Concept → Motivation → Implementation → Results 순서</td></tr>
-      <tr><th>소요 시간</th><td>보통 3~6분 (1단계 md + 2단계 슬라이드)</td></tr>
-      <tr><th>AI 모델</th><td>기본값은 gemini-3.8-flash예요. 실패하면 안내 문구에 따라 다른 모델을 고르고 다시 시도하세요. 만든 md 첫머리에 사용한 모델이 적혀요.</td></tr>
-      <tr><th>주의</th><td>결과는 AI가 만든 초안이에요. 발표 전에 수치와 그림 번호를 원문과 꼭 대조하세요. 올린 PDF는 서버에 저장하지 않아요.</td></tr>
+      <tr><th style="width:120px">넣는 것</th><td>논문 PDF 1편 (3 MB 이하)</td></tr>
+      <tr><th>받는 것</th><td>학습 정리 md, 세미나 PPT</td></tr>
+      <tr><th>걸리는 시간</th><td>3~6분</td></tr>
+      <tr><th>모델</th><td>기본은 gemini-3.8-flash. 실패하면 다른 모델로 다시 시도</td></tr>
+      <tr><th>주의</th><td>AI 초안이므로 수치·그림 번호는 원문과 대조. 이미 출판된 논문만 올리기. PDF는 서버에 저장되지 않음</td></tr>
     </table>
   </section>
 </main>
