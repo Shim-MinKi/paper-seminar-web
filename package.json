@@ -1,0 +1,10 @@
+{
+  "name": "paper-seminar-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "논문 PDF → 학습경로 md + 세미나 PPTX (AI+X 기말 프로젝트)",
+  "engines": {
+    "node": ">=18"
+  },
+  "type": "module"
+}

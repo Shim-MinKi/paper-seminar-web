@@ -1,0 +1,20 @@
+# Paper → Seminar (v0.1, 뼈대)
+
+논문 PDF 한 편을 올리면 **학습경로 md**와 **세미나 PPTX**를 만들어 주는 웹앱.
+AI+X: 연구자를 위한 생성형 AI (2026-2) 기말 프로젝트. 원본 workflow는 Claude 스킬 `paper-seminar-ppt`.
+
+## 구조
+| 파일 | 역할 |
+|---|---|
+| `index.html` | 화면 (업로드·진행 상태·다운로드) |
+| `app.js` | 업로드 검사, 서버 호출, 다운로드 |
+| `ppt.js` | 슬라이드 계획 → PPTX (pptxgenjs, SKILL.md 4장 형식) |
+| `api/generate.js` | Vercel 함수: PDF + 지침 → Gemini → md·슬라이드 계획(JSON) |
+
+## 배포 설정 (Vercel)
+환경 변수 두 개가 필요하다. 코드에는 키를 넣지 않는다.
+- `GEMINI_API_KEY` — Google AI Studio에서 발급한 키
+- `GEMINI_MODEL` — 사용할 모델 ID
+
+## 아직 없는 것 (다음 단계)
+그림 추출, 추천 논문 실존 검증(Crossref), 수치 검수, 상세 사용 안내.

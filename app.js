@@ -1,0 +1,92 @@
+// app.js — browser side: PDF 선택 → /api/generate → md + PPTX 다운로드
+(() => {
+  const MAX = 3 * 1024 * 1024;
+  const $ = id => document.getElementById(id);
+  let file = null, result = null, pptBlob = null, mdBlob = null, baseName = 'paper';
+
+  // ---------- 화면 상태 ----------
+  function setStatus(kind, msg) { const s = $('status'); s.className = 'status ' + (kind || ''); s.textContent = msg || ''; }
+  function step(k, st) {
+    $('steps').hidden = false;
+    document.querySelectorAll('#steps li').forEach(li => {
+      if (li.dataset.k === k) li.className = st;
+    });
+  }
+  function resetSteps() { document.querySelectorAll('#steps li').forEach(li => li.className = ''); }
+
+  function pick(f) {
+    result = null; $('result').hidden = true; setStatus(); resetSteps(); $('steps').hidden = true;
+    if (!f) return;
+    const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+    if (!isPdf) { file = null; $('go').disabled = true; $('fileinfo').textContent = ''; return setStatus('err', 'PDF 파일만 올릴 수 있어요.'); }
+    if (f.size > MAX) { file = null; $('go').disabled = true; $('fileinfo').textContent = '';
+      return setStatus('err', `파일이 ${(f.size / 1048576).toFixed(1)} MB예요. 3 MB 이하 PDF만 받을 수 있어요.`); }
+    file = f;
+    baseName = f.name.replace(/\.pdf$/i, '').replace(/[^\w가-힣.-]+/g, '_').slice(0, 60) || 'paper';
+    $('fileinfo').textContent = `선택한 파일: ${f.name} (${(f.size / 1048576).toFixed(2)} MB)`;
+    $('go').disabled = false;
+  }
+
+  const drop = $('drop'), input = $('file');
+  drop.addEventListener('click', () => input.click());
+  drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') input.click(); });
+  input.addEventListener('change', () => pick(input.files[0]));
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); pick(e.dataTransfer.files[0]); });
+
+  const toB64 = f => new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(',')[1]);
+    r.onerror = () => no(new Error('파일을 읽지 못했어요.'));
+    r.readAsDataURL(f);
+  });
+
+  // ---------- 실행 ----------
+  $('go').addEventListener('click', async () => {
+    if (!file) return;
+    $('go').disabled = true; $('result').hidden = true; resetSteps();
+    const t0 = Date.now();
+    const timer = setInterval(() => setStatus('run', `처리 중… ${Math.round((Date.now() - t0) / 1000)}초 (다시 누를 필요 없어요)`), 1000);
+    try {
+      step('upload', 'now');
+      const b64 = await toB64(file);
+      step('upload', 'ok'); step('ai', 'now');
+      const r = await fetch('/api/generate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pdf_base64: b64, filename: file.name }),
+      });
+      let j;
+      try { j = await r.json(); } catch (_) { throw new Error(r.status === 504 ? '시간이 초과됐어요 (5분). 다시 시도해 주세요.' : `서버 응답을 읽지 못했어요 (${r.status}).`); }
+      if (!r.ok) throw new Error(j.error ? j.error.message : `서버 오류 (${r.status})`);
+      result = j;
+      step('ai', 'ok'); step('ppt', 'now');
+      pptBlob = await window.buildPptx(j);
+      mdBlob = new Blob([j.md], { type: 'text/markdown;charset=utf-8' });
+      step('ppt', 'ok');
+      clearInterval(timer);
+      setStatus('done', `완료 (${Math.round((Date.now() - t0) / 1000)}초). 아래에서 두 파일을 내려받으세요.`);
+      $('meta').textContent = `모델: ${j.model} · 슬라이드 ${j.slides.length + 4}장 · reference list 밖 추천 문헌 ${j.external_refs.length}편`;
+      $('preview').textContent = j.md;
+      $('result').hidden = false;
+    } catch (e) {
+      clearInterval(timer);
+      document.querySelectorAll('#steps li.now').forEach(li => li.className = 'fail');
+      setStatus('err', e.message + '\n선택한 파일은 그대로 남아 있어요. [정리 시작]을 다시 누르면 돼요.');
+    } finally {
+      $('go').disabled = !file;
+    }
+  });
+
+  function save(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  $('dl-md').addEventListener('click', () => mdBlob && save(mdBlob, `${baseName}_Learning_Path.md`));
+  $('dl-ppt').addEventListener('click', () => pptBlob && save(pptBlob, `${baseName}_Seminar.pptx`));
+  $('again').addEventListener('click', () => { input.value = ''; file = null; $('fileinfo').textContent = ''; $('go').disabled = true;
+    $('result').hidden = true; $('steps').hidden = true; setStatus(); window.scrollTo(0, 0); });
+
+})();

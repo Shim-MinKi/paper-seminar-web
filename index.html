@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper → Seminar | 논문 PDF로 학습경로 md와 세미나 PPT 만들기</title>
+<style>
+  :root { --ink:#1b1b1b; --sub:#5b5b5b; --line:#e2e2e2; --bg:#fafaf8; --accent:#1f4e79; --ok:#2e7d32; --bad:#b3261e; --warn:#8a5a00; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; color:var(--ink); background:var(--bg); line-height:1.6; }
+  header { border-bottom:1px solid var(--line); background:#fff; }
+  .wrap { max-width:880px; margin:0 auto; padding:0 20px; }
+  header .wrap { display:flex; align-items:baseline; justify-content:space-between; padding-top:18px; padding-bottom:12px; gap:16px; flex-wrap:wrap; }
+  h1 { font-size:20px; margin:0; letter-spacing:-0.01em; }
+  h1 span { color:var(--sub); font-weight:400; font-size:14px; margin-left:8px; }
+  nav a { color:var(--sub); text-decoration:none; margin-left:16px; font-size:14px; }
+  nav a:hover, nav a.on { color:var(--ink); }
+  main { padding:28px 0 60px; }
+  section.card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:24px; margin-bottom:20px; }
+  h2 { font-size:17px; margin:0 0 12px; }
+  p.lead { color:var(--sub); margin:0 0 18px; }
+  .drop { border:1.5px dashed #b9b9b9; border-radius:8px; padding:28px; text-align:center; cursor:pointer; background:#fcfcfb; }
+  .drop.over { border-color:var(--accent); background:#f3f7fb; }
+  .drop strong { display:block; font-size:15px; }
+  .drop small { color:var(--sub); }
+  .file { margin-top:12px; font-size:14px; }
+  button { font:inherit; border:1px solid var(--accent); background:var(--accent); color:#fff; padding:9px 18px; border-radius:6px; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:16px; }
+  .status { margin-top:18px; padding:12px 14px; border-radius:6px; font-size:14px; display:none; white-space:pre-wrap; }
+  .status.run { display:block; background:#f3f7fb; color:var(--accent); }
+  .status.err { display:block; background:#fdf1f0; color:var(--bad); }
+  .status.done { display:block; background:#f1f8f1; color:var(--ok); }
+  .steps { list-style:none; padding:0; margin:14px 0 0; font-size:14px; }
+  .steps li { padding:3px 0; color:var(--sub); }
+  .steps li.now { color:var(--accent); font-weight:600; }
+  .steps li.ok { color:var(--ok); }
+  .steps li.ok::before { content:"✓ "; }
+  .steps li.fail { color:var(--bad); }
+  .steps li.fail::before { content:"✕ "; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { border-bottom:1px solid var(--line); text-align:left; padding:7px 8px; vertical-align:top; }
+  th { color:var(--sub); font-weight:600; }
+  .muted { color:var(--sub); font-size:13px; }
+  pre.preview { max-height:340px; overflow:auto; background:#fbfbfa; border:1px solid var(--line); border-radius:6px; padding:12px; font-size:12.5px; white-space:pre-wrap; }
+  footer { color:var(--sub); font-size:12.5px; text-align:center; padding:20px 0 40px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Paper → Seminar<span>논문 PDF 한 편으로 학습경로 md와 세미나 PPT 만들기</span></h1>
+    <nav><a href="#run" class="on">실행</a><a href="#guide">사용 안내</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card" id="run">
+    <h2>논문 PDF 올리기</h2>
+    <p class="lead">회로 분야 IEEE 저널·학회 논문 PDF 한 편을 올리면, 개념을 정리한 <b>학습경로 md</b>와 <b>세미나 PPT</b>를 만들어 내려받을 수 있어요.</p>
+
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="PDF 파일 선택">
+      <strong>여기에 PDF를 끌어다 놓거나 눌러서 선택</strong>
+      <small>PDF 1개 · 3 MB 이하 · 이미 출판된 논문만 (아래 주의사항 참고)</small>
+      <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+    </div>
+    <div class="file" id="fileinfo"></div>
+
+    <div class="row">
+      <button id="go" disabled>정리 시작</button>
+      <span class="muted" id="hint">보통 1~3분 걸려요. 처리 중에는 창을 닫지 마세요.</span>
+    </div>
+
+    <ol class="steps" id="steps" hidden>
+      <li data-k="upload">PDF 확인</li>
+      <li data-k="ai">AI가 논문을 읽고 md·슬라이드 구성 작성</li>
+      <li data-k="ppt">PPT 만들기</li>
+    </ol>
+    <div class="status" id="status"></div>
+
+    <div id="result" hidden>
+      <div class="row">
+        <button id="dl-md">학습경로 md 내려받기</button>
+        <button id="dl-ppt">세미나 PPT 내려받기</button>
+        <button class="ghost" id="again">다른 논문</button>
+      </div>
+      <p class="muted" id="meta"></p>
+      <h2 style="margin-top:18px">md 미리보기</h2>
+      <pre class="preview" id="preview"></pre>
+    </div>
+  </section>
+
+  <section class="card" id="guide">
+    <h2>사용 안내 (요약)</h2>
+    <table>
+      <tr><th style="width:120px">입력</th><td>논문 PDF 1편 (3 MB 이하). 회로 분야 IEEE 저널(JSSC 등)·학회(ISSCC 등) 논문에서 확인했어요.</td></tr>
+      <tr><th>출력</th><td><b>&lt;논문&gt;_Learning_Path.md</b> — 논문 한눈에, 배경지식, 핵심 개념, 측정 결과, Figure 색인, 참고문헌<br><b>&lt;논문&gt;_Seminar.pptx</b> — 흰 배경·Arial·영어 키워드, Key Concept → Motivation → Implementation → Results 순서</td></tr>
+      <tr><th>소요 시간</th><td>보통 1~3분</td></tr>
+      <tr><th>주의</th><td>결과는 AI가 만든 초안이에요. 발표 전에 수치와 그림 번호를 원문과 꼭 대조하세요. 올린 PDF는 서버에 저장하지 않아요.</td></tr>
+    </table>
+  </section>
+</main>
+<footer>AI+X: 연구자를 위한 생성형 AI · 2026-2 기말 프로젝트 · v0.1</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+<script src="ppt.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
