@@ -132,6 +132,40 @@
         for (const m of masks || []) g.fillRect((m[0] - x0) * SCALE, (m[1] - y0) * SCALE, (m[2] - m[0]) * SCALE, (m[3] - m[1]) * SCALE);
         return { canvas: c2, w, h };
       };
+      // 학회 그림 액자(회색 가는 테두리)가 잘린 그림·캡션 가장자리에 남으면 떼어 낸다.
+      // 가장자리 12pt 안에서, 바깥은 비어 있고, 폭 5px 이하·회색(가장 어두운 점도 150 이상)·그림은 높이(폭) 거의 전부(95%), 캡션은 45% 넘게 이어진 선만 대상.
+      const trimFrame = (im, need) => {           // need: 선이 덮어야 하는 비율 (그림 0.95, 캡션 0.45)
+        if (!im) return im;
+        const { canvas: c, w, h } = im;
+        const d = c.getContext('2d').getImageData(0, 0, w, h).data;
+        const isInk = (x, y) => { const k = (y * w + x) * 4; return d[k] < INK || d[k + 1] < INK || d[k + 2] < INK; };
+        const lum = (x, y) => { const k = (y * w + x) * 4; return Math.min(d[k], d[k + 1], d[k + 2]); };
+        const line = (vert, i) => {                     // [덮는 비율, 가장 어두운 값]
+          const n = vert ? h : w; let cnt = 0, mn = 255;
+          for (let j = 0; j < n; j++) { const x = vert ? i : j, y = vert ? j : i; if (isInk(x, y)) { cnt++; mn = Math.min(mn, lum(x, y)); } }
+          return [cnt / n, mn];
+        };
+        const edge = (vert, from, step) => {            // 떼어 낼 새 경계(그 줄부터 남김) 또는 from
+          const n = vert ? w : h, lim = Math.min(n >> 2, 12 * SCALE);
+          for (let k = 0; k < lim; k++) {
+            const i = from + step * k, [cv, mn] = line(vert, i);
+            if (cv < 0.02) continue;                    // 바깥 빈칸
+            if (cv < need || mn < 150) return from;     // 선이 아닌 잉크가 먼저 나오면 그대로
+            let r = 1; while (r <= 6) { const [c2, m2] = line(vert, i + step * r); if (c2 < need || m2 < 150) break; r++; }
+            if (r > 5) return from;                     // 넓은 회색 면(배경 칸)은 선이 아니다
+            if (line(vert, i + step * r)[0] >= 0.05) return from;   // 선 안쪽이 바로 내용이면(표 테두리의 흐린 가장자리 등) 액자가 아니다
+            return i + step * r;
+          }
+          return from;
+        };
+        const x0 = edge(true, 0, 1), x1 = edge(true, w - 1, -1), y0 = edge(false, 0, 1), y1 = edge(false, h - 1, -1);
+        if (x0 === 0 && x1 === w - 1 && y0 === 0 && y1 === h - 1) return im;
+        const nw = x1 - x0 + 1, nh = y1 - y0 + 1;
+        if (nw < w * 0.7 || nh < h * 0.7) return im;
+        const c2 = makeCanvas(nw, nh);
+        c2.getContext('2d').drawImage(c, x0, y0, nw, nh, 0, 0, nw, nh);
+        return { ...im, canvas: c2, w: nw, h: nh };
+      };
       const hOverlap = (l, x0, x1) => Math.min(l.x1, x1) - Math.max(l.x0, x0) > 15;
 
       // ---- Figure·Table ----
@@ -260,9 +294,9 @@
             if (clean) artTop = start / SCALE + 4;              // crop()에서 4pt 위로 여유를 두므로 보정
           }
         }
-        const art = crop(ax0, artTop - 4, ax1, cap.kind === 'fig' ? Math.min(tight[3] + 3, capTop - 1) : tight[3] + 3, []);
+        const art = trimFrame(crop(ax0, artTop - 4, ax1, cap.kind === 'fig' ? Math.min(tight[3] + 3, capTop - 1) : tight[3] + 3, []), 0.95);
         // 캡션만 따로 (원문 모양 그대로: μ·√·아래첨자 유지). pt = 캡션 글자 크기 → 슬라이드에서 크기를 맞추는 기준
-        const capIm = crop(capX0 - 2, capTop - 1.5, capX1 + 2, keepBot + 1.5, masks);
+        const capIm = trimFrame(crop(capX0 - 2, capTop - 1.5, capX1 + 2, keepBot + 1.5, masks), 0.45);
         const capPt = cap.blk.map(b => b.h).sort((a, b) => a - b)[Math.floor(cap.blk.length / 2)] || 8;
         if (capIm) capIm.pt = capPt;
         if (cap.kind === 'tab') done.push({ x0: X0, x1: X1, y0: Y0, y1: Y1 });
