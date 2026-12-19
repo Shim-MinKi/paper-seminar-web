@@ -133,22 +133,34 @@ export default async function handler(req, res) {
   }
 
   const t0 = Date.now();
-  let r;
-  try {
-    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'application/pdf', data: b64 } }, { text: PROMPT }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.2 },
-      }),
-    });
-  } catch (e) {
-    return fail(res, 502, 'network', 'AI 서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+  const request = JSON.stringify({
+    contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'application/pdf', data: b64 } }, { text: PROMPT }] }],
+    generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.2 },
+  });
+  const call = m => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: request });
+  const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+
+  // 503(사용량 폭주)·500은 잠시 뒤 다시 시도하고, 그래도 안 되면 예비 모델로 바꾼다.
+  // 시험용으로 모델을 직접 고른 경우(?model=)에는 바꾸지 않는다.
+  const fallback = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.8-flash';
+  const plan = [model, model, model];
+  if (!body.model && fallback !== model) plan.push(fallback, fallback);
+  const tries = [];
+  let r, text = '';
+  for (let i = 0; i < plan.length; i++) {
+    if (i > 0) await sleep(plan[i] === plan[i - 1] ? 4000 * i : 1000);
+    try { r = await call(plan[i]); } catch (e) { r = null; }
+    text = r ? await r.text() : '';
+    tries.push(`${plan[i]}:${r ? r.status : 'network'}`);
+    if (r && r.ok) { model = plan[i]; break; }
+    if (r && ![500, 503].includes(r.status)) break;          // 400·429 등은 다시 해도 같다
+    if (Date.now() - t0 > 200000) break;                      // Vercel 300초 제한 안에서 끝낸다
   }
-  const text = await r.text();
+  if (!r) return fail(res, 502, 'network', 'AI 서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
   if (!r.ok) {
     if (r.status === 429) return fail(res, 429, 'quota', '무료 사용 한도에 걸렸어요. 1분 뒤(일일 한도라면 다음 날) 다시 시도해 주세요.');
+    if (r.status === 503) return fail(res, 503, 'busy', `AI 모델 사용자가 몰려 응답하지 못했어요 (시도: ${tries.join(', ')}). 몇 분 뒤 다시 시도해 주세요.`);
     let detail = '';
     try { detail = JSON.parse(text).error.message; } catch (_) { detail = text.slice(0, 200); }
     return fail(res, 502, 'ai_error', `AI 응답 오류 (${r.status}): ${detail}`);
@@ -165,5 +177,5 @@ export default async function handler(req, res) {
   if (!out.md || !Array.isArray(out.slides) || !out.slides.length) {
     return fail(res, 502, 'ai_incomplete', 'AI 결과에 md나 슬라이드가 빠져 있어요. 다시 시도해 주세요.');
   }
-  res.status(200).json({ ...out, model, elapsed_ms: Date.now() - t0 });
+  res.status(200).json({ ...out, model, tries, elapsed_ms: Date.now() - t0 });
 }
