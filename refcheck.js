@@ -2,6 +2,7 @@
 // 판정 규칙은 과제5 doc-verifier(lib/verify.js)와 같다:
 //   제목 정규화(태그·엔티티·LaTeX·그리스 문자·악센트·기호) → 단어 Dice 유사도 0.9 이상이면 같은 제목,
 //   입력이 실제 제목의 일부이면 부분 일치, 0.7 이상이면 "비슷한 제목"(같은 논문으로 보지 않음).
+//   제목 속 숫자·부호가 다르면(−40↔+40, 0.15↔0.25) 같은 제목이어도 실존으로 보지 않는다(기말: 중간 피드백 반영).
 //   같은 제목 중 저자 성·연도까지 맞으면 실존, 제목만 맞으면 불일치(저자·연도 다름), 없으면 미발견.
 // 과제5 보고서의 보완점: Crossref에 없으면 실존해도 미발견이 된다 → OpenAlex에서 한 번 더 찾는다.
 // md 반영: 실존 → 확인된 서지로 바꿈, 불일치 → 확인된 값으로 고침, 두 곳 모두 미발견 → 그 줄을 지움.
@@ -52,6 +53,24 @@
     else if (dice >= SIMILAR) kind = 'similar';
     return { kind, score: Math.round(dice * 100) / 100 };
   }
+  // 제목 속 숫자와 부호: 단어 유사도는 숫자 한 글자·부호 하나가 달라도 같은 제목으로 본다(중간 피드백: −40 과 +40, 0.15 와 0.25).
+  // 숫자 목록이 다르거나, 같은 숫자에 양쪽 모두 부호가 적혀 있는데 다르면 같은 제목으로 보지 않는다(한쪽에 부호가 빠진 것은 허용).
+  function titleNums(s) {
+    const t = cleanTitle(s).replace(/\+\s?\/\s?[-−–]|\+[-−–]/g, '±');
+    const m = new Map();
+    for (const x of t.matchAll(/(?:^|[\s(\[,;:~])([±+−–-])?\s?(\d+(?:\.\d+)?)/g)) {
+      const n = String(+x[2]), sg = x[1] ? (x[1] === '±' || x[1] === '+' ? x[1] : '-') : '';
+      if (!m.has(n)) m.set(n, new Set());
+      if (sg) m.get(n).add(sg);
+    }
+    return m;
+  }
+  function numsMatch(input, cand) {
+    const a = titleNums(input), b = titleNums(cand);
+    if (a.size !== b.size || [...a.keys()].some(k => !b.has(k))) return false;
+    for (const [k, sa] of a) { const sb = b.get(k); if (sa.size && sb.size && ![...sa].some(s => sb.has(s))) return false; }
+    return true;
+  }
   // 저자: 후보 저자의 성이 입력 저자 글 안에 하나라도 있으면 일치 (입력이 없으면 판단 안 함)
   function authorsMatch(input, families) {
     if (!input) return null;
@@ -96,17 +115,19 @@
   const kindOf = c => (/proceedings|conference/i.test(c.type) ? 'conf' : /journal|article/i.test(c.type) ? 'journal' : venueKind(c.venue));
   function judge(ref, cands) {
     const scored = cands.map(c => ({ ...c, cmp: compareTitle(ref.title, c.title),
-      authorOk: authorsMatch(ref.authors, c.authors.map(a => a.family)), yearOk: yearMatches(ref.year, c.years) }))
+      authorOk: authorsMatch(ref.authors, c.authors.map(a => a.family)), yearOk: yearMatches(ref.year, c.years),
+      numOk: numsMatch(ref.title, c.title) }))
       .filter(c => c.cmp.kind !== 'none').sort((a, b) => b.cmp.score - a.cmp.score);
     const titleOk = scored.filter(c => c.cmp.kind === 'exact' || c.cmp.kind === 'partial');
     // 같은 제목의 저널판·학회판이 함께 나오면 md에 적힌 쪽(저널 / 학회)을 먼저 고른다
     const want = venueKind(ref.venue);
     const pref = c => (want && kindOf(c) === want ? 1 : 0);
-    titleOk.sort((a, b) => pref(b) - pref(a) || b.cmp.score - a.cmp.score);
-    const full = titleOk.filter(c => c.authorOk !== false && c.yearOk !== false);
+    titleOk.sort((a, b) => (b.numOk - a.numOk) || pref(b) - pref(a) || b.cmp.score - a.cmp.score);
+    const full = titleOk.filter(c => c.numOk && c.authorOk !== false && c.yearOk !== false);
     if (full.length) return { verdict: 'exists', match: full[0], reasons: [] };
     if (titleOk.length) {
       const c = titleOk[0], reasons = [];
+      if (!c.numOk) reasons.push('제목 숫자·부호');
       if (c.authorOk === false) reasons.push('저자');
       if (c.yearOk === false) reasons.push('연도');
       return { verdict: 'mismatch', match: c, reasons };
@@ -226,6 +247,6 @@
     return { md: outLines.join('\n'), results, counts };
   }
 
-  const api = { checkRefs, verifyRef, judge, compareTitle, cleanTitle, tokens, parseLine, findRefLines, cite, fromCrossref, fromOpenAlex };
+  const api = { checkRefs, verifyRef, judge, compareTitle, numsMatch, titleNums, cleanTitle, tokens, parseLine, findRefLines, cite, fromCrossref, fromOpenAlex };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);

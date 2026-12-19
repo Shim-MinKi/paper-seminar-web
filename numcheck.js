@@ -280,8 +280,9 @@
     const texts = noRefs(pages);
     const [body, refs] = splitBody(md);
     const fixes = [], mixed = [];
+    // 표 칸과 본문 줄 모두 (본문은 "+40 ~ 125 °C"처럼 범위 앞 값의 부호가 단위 대조에서 빠지므로 여기서 본다)
     const lines = body.split('\n').map(l => {
-      if (!l.trimStart().startsWith('|') || /^\s*\|[\s:|-]+\|\s*$/.test(l) || isCitation(l)) return l;
+      if (/^\s*\|[\s:|-]+\|\s*$/.test(l) || isCitation(l) || /^>\s*생성:/.test(l) || /^#/.test(l)) return l;
       return fixSigns(l, texts, fixes, mixed);
     });
     return { text: lines.join('\n') + refs, fixes, mixed };

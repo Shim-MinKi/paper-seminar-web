@@ -82,7 +82,7 @@
         // 원문에 없는 배율 표현(N배·N-fold): 괄호 안 것은 지우고 문장 속 것은 화면에 알린다
         mdFix.ratio = window.fixRatios(md, mdFix.pages);
         md = mdFix.ratio.text;
-        // 표 칸의 부호를 원문(참고문헌 제외) 글자층과 대조해, 원문 부호가 한 가지로 정해질 때만 고친다
+        // 표 칸·본문의 부호를 원문(참고문헌 제외) 글자층과 대조해, 원문 부호가 한 가지로 정해질 때만 고친다
         mdFix.table = window.fixTableSigns(md, mdFix.pages);
         md = mdFix.table.text;
         // 쪽 범위는 PDF 쪽 번호와 쪽수로 고정한다 (AI가 끝 쪽을 짐작해 실행마다 달라지지 않게). PPT 표지에도 같은 값
@@ -187,7 +187,7 @@
     const ratioLeft = (mdFix.ratio && mdFix.ratio.left) || [];
     left.push(...ratioLeft.map(r => ({ text: r.text, note: `원문에 없는 배율 표현 (AI가 계산한 값일 수 있음) · "${r.line}"`, pages: [] })));
     if (mdFix.pp) fixes.push(...mdFix.pp.fixes.map(f => ({ where: 'md', from: f.from, to: f.to + ' (PDF 쪽 번호·쪽수)', pages: [] })));
-    if (mdFix.table) fixes.push(...mdFix.table.fixes.map(f => ({ where: 'md', from: f.from, to: f.to + ' (표 칸 부호)', pages: [] })));
+    if (mdFix.table) fixes.push(...mdFix.table.fixes.map(f => ({ where: 'md', from: f.from, to: f.to + ' (부호)', pages: [] })));
     if (mdFix.ratio) fixes.push(...mdFix.ratio.removed.map(t => ({ where: 'md', from: t, to: '(지움 — 원문에 없는 배율 표현)', pages: [] })));
     if (pptFix && pptFix.ratioDropped) fixes.push(...pptFix.ratioDropped.map(t => ({ where: 'PPT', from: t, to: '(키워드 줄 뺌 — 원문에 없는 배율 표현)', pages: [] })));
     const nm = mdFix.fixes.length + ((mdFix.ratio && mdFix.ratio.removed.length) || 0) + ((mdFix.table && mdFix.table.fixes.length) || 0) + ((mdFix.pp && mdFix.pp.fixes.length) || 0), np = pptFix ? pptFix.fixes.length + (pptFix.ratioDropped || []).length : 0;
@@ -201,7 +201,7 @@
     $('check-fixed-list').innerHTML = fixes.map(f => `<tr><td>${f.where}</td><td>${esc(f.from)} → <b>${esc(f.to)}</b>${f.where === 'md' ? pg(f.pages) : f.to.startsWith('(') ? '' : ` <span class="muted">(${f.note || 'md 값으로'})</span>`}</td></tr>`).join('');
     $('check-more').hidden = !look.length;
     $('check-more-sum').textContent = `텍스트로 대조할 수 없는 값 ${look.length}개 보기 (표·그림 안의 값 — 발표 전에 원문 확인)`;
-    $('check-list').innerHTML = look.map(it => `<tr><td>${esc(it.text)}</td><td>${it.status === 'MISSING' ? '원문 텍스트에 없음' : it.status === 'CHECK' ? '표에만 있는 값' : '숫자는 있으나 단위가 붙어 있지 않음'}${pg(it.pages)}</td></tr>`).join('');
+    $('check-list').innerHTML = look.map(it => `<tr><td>${esc(it.text)}</td><td>${it.status === 'MISSING' ? '원문 텍스트에 없음' : it.status === 'CHECK' ? esc(it.note || '표에만 있는 값') : '숫자는 있으나 단위가 붙어 있지 않음'}${pg(it.pages)}</td></tr>`).join('');
     $('check').hidden = false;
   }
 
