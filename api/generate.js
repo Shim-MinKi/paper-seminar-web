@@ -4,6 +4,8 @@
 // The PDF is not stored anywhere: it lives only in this request.
 
 const MAX_PDF_BYTES = 3 * 1024 * 1024;        // Vercel request body limit is 4.5 MB (base64 adds 33%)
+// 시험용 모델 선택(?model=)은 무료 등급 모델만 허용한다. 평소에는 GEMINI_MODEL을 쓴다.
+const ALLOWED_MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-helium'];
 
 const PROMPT = `너는 회로 분야 논문 세미나 준비를 돕는 조교다. 첨부한 논문 PDF 하나만 근거로 아래 두 가지를 만든다.
 논문 PDF가 유일한 정답지다. 논문에 없는 수치·주장·인과관계를 만들지 않는다. 논문이 "probably"라고 한 것은 추정으로 적는다.
@@ -111,10 +113,17 @@ function fail(res, status, code, message) {
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return fail(res, 405, 'method', 'POST로만 요청할 수 있어요.');
-  const key = process.env.GEMINI_API_KEY, model = process.env.GEMINI_MODEL;
-  if (!key || !model) return fail(res, 500, 'config', '서버 설정(GEMINI_API_KEY, GEMINI_MODEL)이 비어 있어요. 관리자에게 알려 주세요.');
+  const key = process.env.GEMINI_API_KEY;
+  if (!key || !process.env.GEMINI_MODEL) return fail(res, 500, 'config', '서버 설정(GEMINI_API_KEY, GEMINI_MODEL)이 비어 있어요. 관리자에게 알려 주세요.');
 
-  const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  let body;
+  try { body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}); }
+  catch (_) { return fail(res, 400, 'bad_json', '요청 형식이 올바르지 않아요.'); }
+  let model = process.env.GEMINI_MODEL;
+  if (body.model) {
+    if (!ALLOWED_MODELS.includes(body.model)) return fail(res, 400, 'model', `허용되지 않은 모델이에요. 가능한 모델: ${ALLOWED_MODELS.join(', ')}`);
+    model = body.model;
+  }
   const b64 = body.pdf_base64;
   if (!b64 || typeof b64 !== 'string') return fail(res, 400, 'no_pdf', 'PDF 파일이 비어 있어요.');
   const bytes = Math.floor(b64.length * 3 / 4);

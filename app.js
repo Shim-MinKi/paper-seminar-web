@@ -54,7 +54,7 @@
       step('upload', 'ok'); step('ai', 'now');
       const r = await fetch('/api/generate', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pdf_base64: b64, filename: file.name }),
+        body: JSON.stringify({ pdf_base64: b64, filename: file.name, model: new URLSearchParams(location.search).get('model') || undefined }),
       });
       let j;
       try { j = await r.json(); } catch (_) { throw new Error(r.status === 504 ? '시간이 초과됐어요 (5분). 다시 시도해 주세요.' : `서버 응답을 읽지 못했어요 (${r.status}).`); }
