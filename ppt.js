@@ -214,8 +214,7 @@
           const kwH = Math.min(room, textHeight(kw, 5.2, sz));
           keys(s, kw, 7.65, TOP, 5.2, kwH, sz);
           placeEqs(s, eqs, 7.65, TOP + kwH + GAP, plan);
-          if (!eqs.length && sl.equations && sl.equations.length)
-            s.addText(`Eq. ${sl.equations.join(', ')}`, { x: 7.65, y: 6.3, w: 5.2, h: 0.4, fontFace: F, fontSize: 14, bold: true, color: K, isTextBox: true, margin: 0 });
+          // 원문에서 잘라낸 식 이미지가 없으면 식은 넣지 않는다 (AI가 옮겨 쓴 글자 식·지어낸 번호가 슬라이드에 들어가지 않게)
         } else if (eqs.length) {
           // 그림 없이 식만 있으면: 왼쪽 글, 오른쪽 식 — 둘 다 같은 높이에서 시작해 나란히 읽히게
           keys(s, kw, 0.9, 1.4, 7.0, 5.3, kwSize(kw, 7.0, 5.3, [20, 18, 16, 14, 12]));

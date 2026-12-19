@@ -14,6 +14,9 @@ export const MD_PROMPT = `너는 회로 분야 논문 세미나 준비를 돕는
 - 설명의 각 문장 끝에 근거 쪽 (p.N)을 단다. 근거 쪽을 댈 수 없는 문장은 쓰지 않는다.
 - 분량을 채우려고 원문에 없는 설명·예시·수식어(치명적인, 볼록한, 실리콘 젤 등)를 덧붙이지 않는다. 원문이 짧으면 짧게 쓴다.
 - 논문에 적힌 값만 쓴다. 논문 값으로 직접 계산한 값(예: 0.2% × 1.25 V)은 쓰지 않는다.
+- 원문에 없는 배율·비율 표현(예: "25배 향상", "4-fold", "×10 개선")을 만들지 않는다. 두 값을 비교하고 싶으면 두 값만 적는다 (13.19 ppm/°C → 0.51 ppm/°C).
+- 식 번호는 논문에 적힌 번호만 쓴다. 논문에 식 번호가 없으면 번호를 붙이지 않는다 ("식 (1)" 금지).
+- 그림 안의 수식을 옮길 때는 기호(R_R, R_S, R_1, R_0 …)와 연산(+, ×, 괄호)을 그림 그대로 옮긴다. 확실하지 않으면 식을 쓰지 말고 "Fig. N 참고"로 적는다.
 - 논문이 "probably / believed / expected / may"로 쓴 것은 추정으로 옮긴다 ("~로 추정한다", "~로 생각된다").
 - 원문에 없는 강조어(완전히, 획기적으로, N배 개선 등)를 붙이지 않는다. 배수는 논문이 직접 쓴 경우만.
 - 회로도에서 소자의 위치(위·아래, 접지 쪽, 어디에 직렬로 붙는지)를 그림을 보고 묘사하지 않는다. 본문이 설명한 문장을 옮긴다.
@@ -127,7 +130,7 @@ export default async function handler(req, res) {
   const out = r.data;
   if (!out.md || out.md.length < 500) return fail(res, 502, 'ai_incomplete', 'AI 결과에 md가 비어 있거나 너무 짧아요. 다시 시도해 주세요.');
   // 파일만 받은 사람도 어떤 모델이 만든 결과인지 알 수 있게 md 첫머리(제목 다음 줄)에 적는다
-  const stamp = `> 생성: Paper → Seminar 웹 v0.9 · 모델 ${r.model} · ${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)} (AI 초안 — 수치와 그림 번호는 원문과 대조할 것)`;
+  const stamp = `> 생성: Paper → Seminar 웹 v0.10 · 모델 ${r.model} · ${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)} (AI 초안 — 수치와 그림 번호는 원문과 대조할 것)`;
   const lines = out.md.split('\n');
   const at = lines.findIndex(l => l.startsWith('# '));
   lines.splice(at >= 0 ? at + 1 : 0, 0, stamp);

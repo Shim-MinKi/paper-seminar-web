@@ -12,6 +12,7 @@ const SLIDE_PROMPT = `아래 학습경로 md 하나만 보고 영어 세미나 �
 - 섹션 순서: Key Concept → Motivation → Implementation → Results.
 - Motivation의 마지막은 figure가 빈 "Problem Statement" 슬라이드 (목표 사양, 기존 방법의 한계, 이 논문의 접근).
 - md에 없는 형용사·설명·강조어(complete, seamless, dramatic, at high temperature, N× 등)를 붙이지 않는다.
+- 배율·비율 표현(25-fold, 10× improvement, 4 times)은 md 원문에 그 숫자와 함께 적혀 있을 때만 쓴다. 비교는 두 값으로 적는다 (13.19 → 0.51 ppm/°C).
   md가 "추정"으로 쓴 것은 "(probable)", "(believed)"를 붙인다.
 - 단위 기호는 md의 글자를 그대로 복사한다. μ를 u, α 등 다른 글자로 바꾸지 않는다 (55 μA, 50 μS).
 - 키워드에 LaTeX 명령(\\mu, \\pm, \\Omega, \\approx, \\rightarrow, \\circ, $)을 쓰지 않는다. 유니코드 글자를 그대로 쓴다 (μ, ±, Ω, ≈, →, °C, β, Δ, √Hz). 아래첨자만 V_{BE} 형식을 쓴다.
@@ -27,7 +28,7 @@ const SLIDE_PROMPT = `아래 학습경로 md 하나만 보고 영어 세미나 �
   "Fig. N: 설명" 줄을 쓰지 않는다. 전후 비교는 "A → B".
   아래첨자는 V_{BE}, 윗첨자는 mm^{2}.
   각 섹션 마지막 슬라이드의 마지막 줄은 영어 결론 한 줄을 화살표로 시작한다 (예: "→ Offset cancellation required").
-- equations: 함께 볼 식 번호 (md 색인의 "함께 쓸 식", 예: ["(3)"])
+- equations: 함께 볼 식 번호 (md 색인의 "함께 쓸 식", 예: ["(3)"]). 논문에 적힌 번호 "(N)"만 넣는다. 번호가 없는 식이나 식 내용 자체는 넣지 않는다 (빈 배열).
 
 학습경로 md:
 `;

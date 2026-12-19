@@ -79,6 +79,9 @@
       try {
         mdFix = await window.fixText(window.pdfjsLib, new Uint8Array(await file.arrayBuffer()), j.md);
         md = mdFix.text;
+        // 원문에 없는 배율 표현(N배·N-fold): 괄호 안 것은 지우고 문장 속 것은 화면에 알린다
+        mdFix.ratio = window.fixRatios(md, mdFix.pages);
+        md = mdFix.ratio.text;
         const a = mdFix.after, look = a.counts.CHECK + a.counts['NUM-ONLY'] + a.counts.MISSING;
         md = md.replace('(AI 초안 — 수치와 그림 번호는 원문과 대조할 것)',
           `(AI 초안 · 숫자+단위 ${a.total}개 원문 대조, 자동 수정 ${mdFix.fixes.length}개 · 표·그림 안의 값 ${look}개와 그림 번호는 원문 확인)`);
@@ -92,7 +95,7 @@
         .then(r => {
           refs = r;
           const ok = r.counts.exists + r.counts.mismatch;
-          md = r.md.replace(/(\(AI 초안 · [^)\n]*?)\)/, `$1 · 추천 문헌 ${r.results.length}편 중 ${ok}편 Crossref·OpenAlex 확인${r.counts.not_found ? `, ${r.counts.not_found}편 삭제` : ''}${r.counts.error ? `, ${r.counts.error}편 조회 실패` : ''})`);
+          if (r.results.length) md = r.md.replace(/(\(AI 초안 · [^)\n]*?)\)/, `$1 · reference list 밖 추천 문헌 ${r.results.length}편 중 ${ok}편 Crossref·OpenAlex 확인${r.counts.not_found ? `, ${r.counts.not_found}편 삭제` : ''}${r.counts.error ? `, ${r.counts.error}편 조회 실패` : ''})`);
           setMd(md); step('refs', 'ok');
         },
               e => { console.warn(e); step('refs', 'fail'); });
@@ -108,8 +111,14 @@
         try {
           const lines = s.slides.flatMap(x => [x.title, ...(x.keywords || [])]).map(t => window.tex2uni ? window.tex2uni(t) : t);
           pptFix = await window.fixLinesByMd(lines, md);
+          pptFix.ratioDropped = [];
           let i = 0;
-          for (const x of s.slides) { x.title = pptFix.lines[i++]; x.keywords = (x.keywords || []).map(() => pptFix.lines[i++]); }
+          for (const x of s.slides) {
+            x.title = pptFix.lines[i++];
+            x.keywords = (x.keywords || []).map(() => pptFix.lines[i++]);
+            const d = window.dropRatioLines(x.keywords, mdFix.pages);     // 원문에 없는 배율 표현이 든 키워드 줄은 뺀다
+            x.keywords = d.lines; pptFix.ratioDropped.push(...d.dropped);
+          }
         } catch (e) { console.warn(e); pptFix = null; }
       }
       showCheck(mdFix, pptFix);
@@ -162,15 +171,19 @@
     const left = a.items.filter(i => i.status.endsWith('MISMATCH'));
     const look = a.items.filter(i => ['CHECK', 'NUM-ONLY', 'MISSING'].includes(i.status));
     const fixes = [...mdFix.fixes.map(f => ({ ...f, where: 'md' })), ...((pptFix && pptFix.fixes) || []).map(f => ({ ...f, where: 'PPT' }))];
-    const nm = mdFix.fixes.length, np = pptFix ? pptFix.fixes.length : 0;
+    const ratioLeft = (mdFix.ratio && mdFix.ratio.left) || [];
+    left.push(...ratioLeft.map(r => ({ text: r.text, note: `원문에 없는 배율 표현 (AI가 계산한 값일 수 있음) · "${r.line}"`, pages: [] })));
+    if (mdFix.ratio) fixes.push(...mdFix.ratio.removed.map(t => ({ where: 'md', from: t, to: '(지움 — 원문에 없는 배율 표현)', pages: [] })));
+    if (pptFix && pptFix.ratioDropped) fixes.push(...pptFix.ratioDropped.map(t => ({ where: 'PPT', from: t, to: '(키워드 줄 뺌 — 원문에 없는 배율 표현)', pages: [] })));
+    const nm = mdFix.fixes.length + ((mdFix.ratio && mdFix.ratio.removed.length) || 0), np = pptFix ? pptFix.fixes.length + (pptFix.ratioDropped || []).length : 0;
     $('check-sum').innerHTML = (left.length
-      ? `<b class="bad">원문과 다른 값 ${left.length}개</b>가 남았어요 (원문 값이 여러 가지라 자동으로 못 고침). 아래 값만 직접 확인하세요.`
+      ? `<b class="bad">원문과 다른 값 ${left.length}개</b>가 남았어요 (자동으로 고치지 못한 값). 아래 값만 직접 확인하세요.`
       : `<b class="ok">✓ 원문과 다른 값 없음</b>`) +
       ` · 숫자+단위 ${a.total}개 대조 · 자동 수정 md ${nm}개${pptFix ? `, PPT ${np}개` : ''}`;
     $('check-bad').innerHTML = left.map(it => `<tr><td>${esc(it.text)}</td><td>${esc(it.note)}${pg(it.pages)}</td></tr>`).join('');
     $('check-fixed').hidden = !fixes.length;
     $('check-fixed-sum').textContent = `고친 내용 ${fixes.length}개 보기`;
-    $('check-fixed-list').innerHTML = fixes.map(f => `<tr><td>${f.where}</td><td>${esc(f.from)} → <b>${esc(f.to)}</b>${f.where === 'md' ? pg(f.pages) : ' <span class="muted">(md 값으로)</span>'}</td></tr>`).join('');
+    $('check-fixed-list').innerHTML = fixes.map(f => `<tr><td>${f.where}</td><td>${esc(f.from)} → <b>${esc(f.to)}</b>${f.where === 'md' ? pg(f.pages) : f.to.startsWith('(') ? '' : ' <span class="muted">(md 값으로)</span>'}</td></tr>`).join('');
     $('check-more').hidden = !look.length;
     $('check-more-sum').textContent = `텍스트로 대조할 수 없는 값 ${look.length}개 보기 (표·그림 안의 값 — 발표 전에 원문 확인)`;
     $('check-list').innerHTML = look.map(it => `<tr><td>${esc(it.text)}</td><td>${it.status === 'MISSING' ? '원문 텍스트에 없음' : it.status === 'CHECK' ? '표에만 있는 값' : '숫자는 있으나 단위가 붙어 있지 않음'}${pg(it.pages)}</td></tr>`).join('');

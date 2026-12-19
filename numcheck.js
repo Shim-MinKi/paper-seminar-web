@@ -200,6 +200,47 @@
     return { lines: r.text.split('\n'), fixes: r.fixes, after: r.after };
   }
 
-  const api = { checkNumbers, fixText, fixLinesByMd, mdPairs, loadPages, splitUnit };
+  // ---------- 원문에 없는 배율 표현 ("25배 향상", "25-fold", "10× improvement") ----------
+  // 원문 텍스트에 같은 숫자가 ×·times·fold와 함께 나오면 원문 표현이므로 둔다. 없으면 AI가 계산한 값으로 본다.
+  const RATIO = /(\d+(?:\.\d+)?)\s*(?:배|-?\s?fold|times(?=\s+(?:higher|lower|better|smaller|larger|improve|reduc))|[×x](?!\s*\d))|[×x]\s?(\d+(?:\.\d+)?)(?=\s*(?:향상|개선|감소|증가|improvement|reduction|better|higher|lower|smaller|larger))/giu;
+  function ratiosIn(text) {
+    const out = [];
+    for (const m of text.matchAll(RATIO)) out.push({ text: m[0].trim(), num: m[1] || m[2], index: m.index });
+    return out;
+  }
+  function ratioInPaper(num, pages) {
+    const n = esc(num);
+    const re = new RegExp(`(?<![\\d.])${n}\\s*(?:×|x|times|-?\\s?fold)|(?:×|x)\\s?${n}(?![\\d.])`, 'i');
+    return pages.some(pg => re.test(pg.text));
+  }
+  // md: 괄호 안의 배율 표현은 괄호째 지우고, 문장 속 표현은 남겨서 알린다 (문장을 지우면 맞는 내용까지 사라지므로)
+  function fixRatios(md, pages) {
+    const [body, refs] = splitBody(md);
+    const removed = [], left = [];
+    const lines = body.split('\n').map(l => {
+      if (isCitation(l) || /^>\s*생성:/.test(l)) return l;
+      let out = l;
+      for (const r of ratiosIn(l)) {
+        if (ratioInPaper(r.num, pages)) continue;
+        const paren = new RegExp(`\\s*\\([^()]*${esc(r.text)}[^()]*\\)`);
+        if (paren.test(out)) { out = out.replace(paren, ''); removed.push(r.text); }
+        else left.push({ text: r.text, line: l.trim().slice(0, 120) });
+      }
+      return out;
+    });
+    return { text: lines.join('\n') + refs, removed, left };
+  }
+  // 슬라이드 키워드: 원문에 없는 배율 표현이 든 줄은 뺀다 (키워드는 짧은 명사구라 줄째 빼도 문장이 깨지지 않는다)
+  function dropRatioLines(lines, pages) {
+    const dropped = [];
+    const kept = lines.filter(l => {
+      const bad = ratiosIn(l).filter(r => !ratioInPaper(r.num, pages));
+      if (bad.length) { dropped.push(l.replace(/^- /, '')); return false; }
+      return true;
+    });
+    return { lines: kept, dropped };
+  }
+
+  const api = { checkNumbers, fixText, fixLinesByMd, fixRatios, dropRatioLines, ratiosIn, ratioInPaper, mdPairs, loadPages, splitUnit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);
