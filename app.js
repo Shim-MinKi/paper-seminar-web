@@ -85,9 +85,16 @@
         // 표 칸의 부호를 원문(참고문헌 제외) 글자층과 대조해, 원문 부호가 한 가지로 정해질 때만 고친다
         mdFix.table = window.fixTableSigns(md, mdFix.pages);
         md = mdFix.table.text;
+        // 쪽 범위는 PDF 쪽 번호와 쪽수로 고정한다 (AI가 끝 쪽을 짐작해 실행마다 달라지지 않게). PPT 표지에도 같은 값
+        mdFix.pp = window.fixPageRange(md, mdFix.pages, j.bib && j.bib.pages);
+        md = mdFix.pp.text;
+        if (mdFix.pp.range && j.bib) {
+          const [p0, p1] = mdFix.pp.range;
+          j.bib.pages = /\d+\s*[-–—~]\s*\d+/.test(j.bib.pages || '') ? j.bib.pages.replace(/(\d+)(\s*[-–—~]\s*)(\d+)/, `${p0}$2${p1}`) : `${p0}-${p1}`;
+        }
         const a = mdFix.after, look = a.counts.CHECK + a.counts['NUM-ONLY'] + a.counts.MISSING;
         md = md.replace('(AI 초안 — 수치와 그림 번호는 원문과 대조할 것)',
-          `(AI 초안 · 숫자+단위 ${a.total}개 원문 대조, 자동 수정 ${mdFix.fixes.length + mdFix.table.fixes.length}개 · 표·그림 안의 값 ${look}개와 그림 번호는 원문 확인)`);
+          `(AI 초안 · 숫자+단위 ${a.total}개 원문 대조, 자동 수정 ${mdFix.fixes.length + mdFix.table.fixes.length + mdFix.pp.fixes.length}개 · 표·그림 안의 값 ${look}개와 그림 번호는 원문 확인)`);
         step('check', 'ok');
       } catch (e) { console.warn(e); step('check', 'fail'); }
       setMd(md);
@@ -179,10 +186,11 @@
     const fixes = [...mdFix.fixes.map(f => ({ ...f, where: 'md' })), ...((pptFix && pptFix.fixes) || []).map(f => ({ ...f, where: 'PPT' }))];
     const ratioLeft = (mdFix.ratio && mdFix.ratio.left) || [];
     left.push(...ratioLeft.map(r => ({ text: r.text, note: `원문에 없는 배율 표현 (AI가 계산한 값일 수 있음) · "${r.line}"`, pages: [] })));
+    if (mdFix.pp) fixes.push(...mdFix.pp.fixes.map(f => ({ where: 'md', from: f.from, to: f.to + ' (PDF 쪽 번호·쪽수)', pages: [] })));
     if (mdFix.table) fixes.push(...mdFix.table.fixes.map(f => ({ where: 'md', from: f.from, to: f.to + ' (표 칸 부호)', pages: [] })));
     if (mdFix.ratio) fixes.push(...mdFix.ratio.removed.map(t => ({ where: 'md', from: t, to: '(지움 — 원문에 없는 배율 표현)', pages: [] })));
     if (pptFix && pptFix.ratioDropped) fixes.push(...pptFix.ratioDropped.map(t => ({ where: 'PPT', from: t, to: '(키워드 줄 뺌 — 원문에 없는 배율 표현)', pages: [] })));
-    const nm = mdFix.fixes.length + ((mdFix.ratio && mdFix.ratio.removed.length) || 0) + ((mdFix.table && mdFix.table.fixes.length) || 0), np = pptFix ? pptFix.fixes.length + (pptFix.ratioDropped || []).length : 0;
+    const nm = mdFix.fixes.length + ((mdFix.ratio && mdFix.ratio.removed.length) || 0) + ((mdFix.table && mdFix.table.fixes.length) || 0) + ((mdFix.pp && mdFix.pp.fixes.length) || 0), np = pptFix ? pptFix.fixes.length + (pptFix.ratioDropped || []).length : 0;
     $('check-sum').innerHTML = (left.length
       ? `<b class="bad">원문과 다른 값 ${left.length}개</b>가 남았어요 (자동으로 고치지 못한 값). 아래 값만 직접 확인하세요.`
       : `<b class="ok">✓ 원문과 다른 값 없음</b>`) +

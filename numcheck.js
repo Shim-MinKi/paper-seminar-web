@@ -314,6 +314,44 @@
     return { lines: out, fixes, mixed };
   }
 
-  const api = { checkNumbers, fixText, fixLinesByMd, fixRatios, fixTableSigns, fixLineSigns, dropRatioLines, ratiosIn, ratioInPaper, mdPairs, loadPages, splitUnit };
+  // 쪽 범위: PDF 쪽 머리·꼬리의 쪽 번호와 PDF 쪽수로 정한다 (AI가 끝 쪽을 짐작하지 않게)
+  // 1) 1쪽 머리·꼬리의 숫자 N 중 k쪽에 N+k−1 이 나오는 쪽이 절반 이상인 것
+  // 2) 이어지는 번호가 없으면(학회 논문처럼 1쪽에만 번호) md가 적은 시작 쪽이 1쪽 머리·꼬리에 있을 때 그 값
+  // 끝 쪽 = 시작 쪽 + PDF 쪽수 − 1. 못 정하면 AI 값을 그대로 둔다.
+  const PP = /(pp\.\s*)(\d+)\s*([-–—~])\s*(\d+)/;
+  function pageRange(pages, mdStart) {
+    const n = pages.length;
+    const body = t => t.replace(/Authorized licensed use[\s\S]*$/, '');
+    const edge = t => { const s = body(t); return s.slice(0, 400) + ' ' + s.slice(-200); };   // 쪽 머리·꼬리
+    // 홀로 선 정수만 (979-8-…, 4.5, −85@10Hz, 15% 같은 건 빼고, "85DIGEST"처럼 글자에 붙은 건 허용)
+    const nums = t => new Set((t.match(/(?<![\d.,:\/$±+−–-])\d{1,5}(?![\d.,:\/%@−–-])/g) || []).map(Number));
+    const sets = pages.map(p => nums(edge(p.text)));
+    let best = null;
+    if (n >= 2) for (const N of sets[0]) {
+      if (N < 1 || N > 99999) continue;
+      let hit = 0;
+      for (let k = 1; k < n; k++) if (sets[k].has(N + k)) hit++;
+      const better = !best || hit > best.hit || (hit === best.hit && N === mdStart);
+      if (hit >= Math.max(1, Math.ceil((n - 1) / 2)) && better) best = { N, hit };
+    }
+    const start = best ? best.N : (mdStart && sets[0].has(mdStart) ? mdStart : null);
+    return start ? [start, start + n - 1] : null;
+  }
+  function fixPageRange(md, pages, bibPages) {
+    const lines = md.split('\n');
+    const head = lines.findIndex(l => PP.test(l));
+    const m = head >= 0 && head < 8 ? lines[head].match(PP) : (bibPages || '').match(/(\d+)\s*([-–—~])\s*(\d+)/) && null;
+    const mdStart = m ? +m[2] : (+((bibPages || '').match(/\d+/) || [])[0] || null);
+    const r = pageRange(pages, mdStart);
+    if (!r) return { text: md, range: null, fixes: [] };
+    const fixes = [];
+    if (m && (+m[2] !== r[0] || +m[4] !== r[1])) {
+      fixes.push({ from: `pp. ${m[2]}${m[3]}${m[4]}`, to: `pp. ${r[0]}${m[3]}${r[1]}` });
+      lines[head] = lines[head].replace(PP, `$1${r[0]}$3${r[1]}`);
+    }
+    return { text: lines.join('\n'), range: r, fixes };
+  }
+
+  const api = { checkNumbers, fixText, fixLinesByMd, fixRatios, fixTableSigns, fixLineSigns, fixPageRange, pageRange, dropRatioLines, ratiosIn, ratioInPaper, mdPairs, loadPages, splitUnit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);
