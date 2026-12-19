@@ -261,12 +261,8 @@
     });
     return out;
   }
-  function fixTableSigns(md, pages) {
-    const texts = noRefs(pages);
-    const [body, refs] = splitBody(md);
-    const fixes = [], mixed = [];
-    const lines = body.split('\n').map(l => {
-      if (!l.trimStart().startsWith('|') || /^\s*\|[\s:|-]+\|\s*$/.test(l) || isCitation(l)) return l;
+  // 한 줄 안의 부호 붙은 숫자를 원문(참고문헌 제외)과 대조: 원문 부호가 한 가지로 정해지고 다를 때만 고친다
+  function fixSigns(l, texts, fixes, mixed) {
       return l.replace(TSIGN, (all, sg, num, off, str) => {
         const mdSign = sg === '±' ? '±' : sg === '+' ? '+' : '-';
         const next = (str.slice(off + all.length).match(/^\s*(\S?)/) || ['', ''])[1];
@@ -278,10 +274,46 @@
         fixes.push({ from: `${sg}${num}`, to: `${to}${num}` });
         return all.replace(`${sg}`, to);
       });
+  }
+
+  function fixTableSigns(md, pages) {
+    const texts = noRefs(pages);
+    const [body, refs] = splitBody(md);
+    const fixes = [], mixed = [];
+    const lines = body.split('\n').map(l => {
+      if (!l.trimStart().startsWith('|') || /^\s*\|[\s:|-]+\|\s*$/.test(l) || isCitation(l)) return l;
+      return fixSigns(l, texts, fixes, mixed);
     });
     return { text: lines.join('\n') + refs, fixes, mixed };
   }
 
-  const api = { checkNumbers, fixText, fixLinesByMd, fixRatios, fixTableSigns, dropRatioLines, ratiosIn, ratioInPaper, mdPairs, loadPages, splitUnit };
+  // 슬라이드 제목·키워드에도 같은 부호 검사를 한다 (AI가 참고문헌 제목 등에서 부호를 가져오는 경우)
+  // 1) 원문과 같은 단위로 대조해 부호가 정해지면 그 부호로
+  // 2) 아니면(키워드는 단위를 붙이고 원문 표 칸은 단위가 없는 경우 등) 이미 원문 대조를 거친 md 표 칸의 부호를 따른다.
+  //    md 표에서 그 숫자의 부호가 한 가지이고, 그 부호로 원문에도 나올 때만 고친다.
+  function fixLineSigns(lines, pages, md) {
+    const texts = noRefs(pages), fixes = [], mixed = [];
+    const table = md ? [splitBody(md)[0].split('\n').filter(l => l.trimStart().startsWith('|') && !isCitation(l)).join('\n')] : [];
+    const out = lines.map(l => {
+      if (!l) return l;
+      const before = fixes.length;
+      l = fixSigns(l, texts, fixes, mixed);
+      if (!table.length) return l;
+      const done = new Set(fixes.slice(before).map(f => f.to));
+      return l.replace(TSIGN, (all, sg, num) => {
+        const mdSign = sg === '±' ? '±' : sg === '+' ? '+' : '-';
+        if (done.has(`${sg}${num}`)) return all;
+        const t = uniq(signsInPaper(num, '', table));
+        if (t.length !== 1 || t[0] === mdSign) return all;
+        if (!signsInPaper(num, '', texts).includes(t[0])) return all;
+        const to = t[0] === '-' ? '−' : t[0];
+        fixes.push({ from: `${sg}${num}`, to: `${to}${num}` });
+        return all.replace(`${sg}`, to);
+      });
+    });
+    return { lines: out, fixes, mixed };
+  }
+
+  const api = { checkNumbers, fixText, fixLinesByMd, fixRatios, fixTableSigns, fixLineSigns, dropRatioLines, ratiosIn, ratioInPaper, mdPairs, loadPages, splitUnit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -114,6 +114,9 @@
         try {
           const lines = s.slides.flatMap(x => [x.title, ...(x.keywords || [])]).map(t => window.tex2uni ? window.tex2uni(t) : t);
           pptFix = await window.fixLinesByMd(lines, md);
+          const sg = window.fixLineSigns(pptFix.lines, mdFix.pages, md);   // 부호 붙은 값은 원문 부호와도 맞춘다
+          pptFix.lines = sg.lines;
+          pptFix.fixes.push(...sg.fixes.map(f => ({ from: f.from, to: f.to, note: '원문·md 표 부호로', pages: [] })));
           pptFix.ratioDropped = [];
           let i = 0;
           for (const x of s.slides) {
@@ -187,7 +190,7 @@
     $('check-bad').innerHTML = left.map(it => `<tr><td>${esc(it.text)}</td><td>${esc(it.note)}${pg(it.pages)}</td></tr>`).join('');
     $('check-fixed').hidden = !fixes.length;
     $('check-fixed-sum').textContent = `고친 내용 ${fixes.length}개 보기`;
-    $('check-fixed-list').innerHTML = fixes.map(f => `<tr><td>${f.where}</td><td>${esc(f.from)} → <b>${esc(f.to)}</b>${f.where === 'md' ? pg(f.pages) : f.to.startsWith('(') ? '' : ' <span class="muted">(md 값으로)</span>'}</td></tr>`).join('');
+    $('check-fixed-list').innerHTML = fixes.map(f => `<tr><td>${f.where}</td><td>${esc(f.from)} → <b>${esc(f.to)}</b>${f.where === 'md' ? pg(f.pages) : f.to.startsWith('(') ? '' : ` <span class="muted">(${f.note || 'md 값으로'})</span>`}</td></tr>`).join('');
     $('check-more').hidden = !look.length;
     $('check-more-sum').textContent = `텍스트로 대조할 수 없는 값 ${look.length}개 보기 (표·그림 안의 값 — 발표 전에 원문 확인)`;
     $('check-list').innerHTML = look.map(it => `<tr><td>${esc(it.text)}</td><td>${it.status === 'MISSING' ? '원문 텍스트에 없음' : it.status === 'CHECK' ? '표에만 있는 값' : '숫자는 있으나 단위가 붙어 있지 않음'}${pg(it.pages)}</td></tr>`).join('');
