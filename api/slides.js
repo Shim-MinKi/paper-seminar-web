@@ -11,7 +11,10 @@ const SLIDE_PROMPT = `아래 학습경로 md 하나만 보고 영어 세미나 �
 - Figure·Table 하나당 슬라이드 하나가 기준이다. 장수를 맞추려고 그림을 빼거나 내용을 늘리지 않는다.
 - 섹션 순서: Key Concept → Motivation → Implementation → Results.
 - Motivation의 마지막은 figure가 빈 "Problem Statement" 슬라이드 (목표 사양, 기존 방법의 한계, 이 논문의 접근).
-- 원문에 없는 강조어(complete, seamless, dramatic, N× 등)를 쓰지 않는다. md가 "추정"으로 쓴 것은 "(probable)", "(believed)"를 붙인다.
+- md에 없는 형용사·설명·강조어(complete, seamless, dramatic, at high temperature, N× 등)를 붙이지 않는다.
+  md가 "추정"으로 쓴 것은 "(probable)", "(believed)"를 붙인다.
+- 단위 기호는 md의 글자를 그대로 복사한다. μ를 u, α 등 다른 글자로 바꾸지 않는다 (55 μA, 50 μS).
+- 슬라이드의 모든 글은 영어다. 한국어 단어를 남기지 않는다.
 
 [각 슬라이드]
 - title: 짧은 영어 제목
@@ -20,7 +23,8 @@ const SLIDE_PROMPT = `아래 학습경로 md 하나만 보고 영어 세미나 �
 - keywords: 짧은 영어 명사구 4~8줄. 완전한 문장 금지.
   소제목 줄은 그대로, 하위 항목은 "- "로 시작한다. 소제목 1~2개에 하위 항목을 묶는다.
   "Fig. N: 설명" 줄을 쓰지 않는다. 전후 비교는 "A → B".
-  아래첨자는 V_{BE}, 윗첨자는 mm^{2}. 각 섹션 마지막 슬라이드의 마지막 줄은 "→ 결론".
+  아래첨자는 V_{BE}, 윗첨자는 mm^{2}.
+  각 섹션 마지막 슬라이드의 마지막 줄은 영어 결론 한 줄을 화살표로 시작한다 (예: "→ Offset cancellation required").
 - equations: 함께 볼 식 번호 (md 색인의 "함께 쓸 식", 예: ["(3)"])
 
 학습경로 md:
