@@ -1,4 +1,4 @@
-// POST /api/slides   { md, model? }
+// POST /api/slides   { md, model }
 // 2단계: 학습경로 md만 보고 영어 세미나 슬라이드 계획(JSON)을 만든다. 논문 PDF는 보내지 않는다.
 // 그래서 슬라이드의 수치·조건은 md에 있는 것만 쓸 수 있다 (SKILL.md 원칙 "md가 설계도다").
 import { fail, readBody, pickModel, generate } from './_gemini.js';
@@ -59,8 +59,8 @@ export default async function handler(req, res) {
   if (md.length > 200000) return fail(res, 413, 'too_large', 'md가 너무 길어요.');
 
   const t0 = Date.now();
-  const r = await generate({ parts: [{ text: SLIDE_PROMPT + md }], schema: SCHEMA, model: m.model, fixed: m.fixed });
+  const r = await generate({ parts: [{ text: SLIDE_PROMPT + md }], schema: SCHEMA, model: m.model });
   if (!r.ok) return fail(res, r.status, r.code, r.message);
   if (!Array.isArray(r.data.slides) || !r.data.slides.length) return fail(res, 502, 'ai_incomplete', 'AI 결과에 슬라이드가 없어요. 다시 시도해 주세요.');
-  res.status(200).json({ slides: r.data.slides, model: r.model, tries: r.tries, elapsed_ms: Date.now() - t0 });
+  res.status(200).json({ slides: r.data.slides, model: r.model, elapsed_ms: Date.now() - t0 });
 }

@@ -1,4 +1,4 @@
-// POST /api/generate   { pdf_base64, filename, model? }
+// POST /api/generate   { pdf_base64, filename, model }
 // 1단계: 논문 PDF → 학습경로 md (+ 서지, reference list 밖 추천 문헌).
 // 슬라이드는 여기서 만들지 않는다. /api/slides가 이 md만 보고 만든다 (PPT 수치가 md 밖으로 나가지 않게).
 // PDF는 저장하지 않는다. 이 요청 안에서만 쓰고 버린다.
@@ -115,10 +115,16 @@ export default async function handler(req, res) {
   const t0 = Date.now();
   const r = await generate({
     parts: [{ inlineData: { mimeType: 'application/pdf', data: b64 } }, { text: MD_PROMPT }],
-    schema: SCHEMA, model: m.model, fixed: m.fixed,
+    schema: SCHEMA, model: m.model,
   });
   if (!r.ok) return fail(res, r.status, r.code, r.message);
   const out = r.data;
   if (!out.md || out.md.length < 500) return fail(res, 502, 'ai_incomplete', 'AI 결과에 md가 비어 있거나 너무 짧아요. 다시 시도해 주세요.');
-  res.status(200).json({ ...out, model: r.model, tries: r.tries, elapsed_ms: Date.now() - t0 });
+  // 파일만 받은 사람도 어떤 모델이 만든 결과인지 알 수 있게 md 첫머리(제목 다음 줄)에 적는다
+  const stamp = `> 생성: Paper → Seminar 웹 v0.3 · 모델 ${r.model} · ${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)} (AI 초안 — 수치와 그림 번호는 원문과 대조할 것)`;
+  const lines = out.md.split('\n');
+  const at = lines.findIndex(l => l.startsWith('# '));
+  lines.splice(at >= 0 ? at + 1 : 0, 0, stamp);
+  out.md = lines.join('\n');
+  res.status(200).json({ ...out, model: r.model, elapsed_ms: Date.now() - t0 });
 }

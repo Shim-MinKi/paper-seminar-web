@@ -28,6 +28,9 @@
   button { font:inherit; border:1px solid var(--accent); background:var(--accent); color:#fff; padding:9px 18px; border-radius:6px; cursor:pointer; }
   button.ghost { background:#fff; color:var(--accent); }
   button:disabled { opacity:.45; cursor:not-allowed; }
+  .model { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:16px; font-size:14px; }
+  .model label { font-weight:600; }
+  select { font:inherit; padding:6px 8px; border:1px solid #c9c9c9; border-radius:6px; background:#fff; }
   .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:16px; }
   .status { margin-top:18px; padding:12px 14px; border-radius:6px; font-size:14px; display:none; white-space:pre-wrap; }
   .status.run { display:block; background:#f3f7fb; color:var(--accent); }
@@ -68,6 +71,16 @@
     </div>
     <div class="file" id="fileinfo"></div>
 
+    <div class="model">
+      <label for="model">AI 모델</label>
+      <select id="model">
+        <option value="gemini-3.8-flash" selected>gemini-3.8-flash (기본값)</option>
+        <option value="gemini-helium">gemini-helium (대안)</option>
+        <option value="gemini-4-hydrogen">gemini-4-hydrogen (대안 · 실패 잦음)</option>
+      </select>
+      <span class="muted">무료 사용 한도: 모델마다 하루 20번(논문 약 10편)</span>
+    </div>
+
     <div class="row">
       <button id="go" disabled>정리 시작</button>
       <span class="muted" id="hint">보통 3~6분 걸려요. 처리 중에는 창을 닫지 마세요.</span>
@@ -99,11 +112,12 @@
       <tr><th style="width:120px">입력</th><td>논문 PDF 1편 (3 MB 이하). 회로 분야 IEEE 저널(JSSC 등)·학회(ISSCC 등) 논문에서 확인했어요.</td></tr>
       <tr><th>출력</th><td><b>&lt;논문&gt;_Learning_Path.md</b> — 논문 한눈에, 배경지식, 핵심 개념, 측정 결과, Figure 색인, 참고문헌<br><b>&lt;논문&gt;_Seminar.pptx</b> — 흰 배경·Arial·영어 키워드, Key Concept → Motivation → Implementation → Results 순서</td></tr>
       <tr><th>소요 시간</th><td>보통 3~6분 (1단계 md + 2단계 슬라이드)</td></tr>
+      <tr><th>AI 모델</th><td>기본값은 gemini-3.8-flash예요. 실패하면 안내 문구에 따라 다른 모델을 고르고 다시 시도하세요. 만든 md 첫머리에 사용한 모델이 적혀요.</td></tr>
       <tr><th>주의</th><td>결과는 AI가 만든 초안이에요. 발표 전에 수치와 그림 번호를 원문과 꼭 대조하세요. 올린 PDF는 서버에 저장하지 않아요.</td></tr>
     </table>
   </section>
 </main>
-<footer>AI+X: 연구자를 위한 생성형 AI · 2026-2 기말 프로젝트 · v0.2</footer>
+<footer>AI+X: 연구자를 위한 생성형 AI · 2026-2 기말 프로젝트 · v0.3</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>

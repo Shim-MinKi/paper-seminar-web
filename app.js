@@ -45,14 +45,14 @@
   // ---------- 실행 ----------
   $('go').addEventListener('click', async () => {
     if (!file) return;
-    $('go').disabled = true; $('result').hidden = true; resetSteps();
+    $('go').disabled = true; $('model').disabled = true; $('result').hidden = true; resetSteps();
     const t0 = Date.now();
     const timer = setInterval(() => setStatus('run', `처리 중… ${Math.round((Date.now() - t0) / 1000)}초 (다시 누를 필요 없어요)`), 1000);
-    const model = new URLSearchParams(location.search).get('model') || undefined;
+    const model = $('model').value;
     const post = async (url, payload) => {
       const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       let j;
-      try { j = await r.json(); } catch (_) { throw new Error(r.status === 504 ? '시간이 초과됐어요 (5분). 다시 시도해 주세요.' : `서버 응답을 읽지 못했어요 (${r.status}).`); }
+      try { j = await r.json(); } catch (_) { throw new Error(r.status === 504 ? `5분 안에 끝나지 않았어요. 위에서 다른 모델을 고르거나 더 짧은 논문으로 시도해 보세요.` : `서버 응답을 읽지 못했어요 (${r.status}). 잠시 뒤 다시 시도해 주세요.`); }
       if (!r.ok) throw new Error(j.error ? j.error.message : `서버 오류 (${r.status})`);
       return j;
     };
@@ -84,7 +84,7 @@
       document.querySelectorAll('#steps li.now').forEach(li => li.className = 'fail');
       setStatus('err', e.message + '\n선택한 파일은 그대로 남아 있어요. [정리 시작]을 다시 누르면 돼요.');
     } finally {
-      $('go').disabled = !file;
+      $('go').disabled = !file; $('model').disabled = false;
     }
   });
 
