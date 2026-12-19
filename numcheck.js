@@ -1,0 +1,205 @@
+// numcheck.js — 학습 정리 md의 "숫자+단위"를 논문 PDF 원문과 대조한다 (브라우저, AI 사용 안 함).
+// check_numbers.py(v2)를 pdf.js로 옮긴 것. 판정:
+//   PAIR           부호·숫자·배율·단위가 원문과 같음
+//   SIGN-MISMATCH  숫자+단위는 있는데 부호가 다름 (+40 °C ↔ −40 °C)          → md 수정
+//   UNIT-MISMATCH  숫자와 기본 단위는 같은데 배율이 다름 (44 V ↔ 44 μV)       → md 수정
+//   CHECK          표 줄에만 나오는 값의 부호·배율 불일치 (원문 표가 그림인 경우가 많음) → 원문 확인
+//   NUM-ONLY       숫자는 있지만 이 단위와 붙어 있지 않음                     → 원문 확인
+//   MISSING        텍스트에서 못 찾음 (표·그림·수식 안의 값)                   → 원문 확인
+// IEEE PDF는 −, ±, μ, ° 를 그림으로만 그리고 텍스트에서 빼먹는 일이 많다("55 A" = 55 μA).
+// 빠진 기호는 글자 사이가 띄어쓰기보다 훨씬 넓게 벌어진 것으로 알아낸다.
+(function (root) {
+  const PREFIXES = 'pnμmkMG';
+  const BASES = ['ppm/°C', 'ppm', 'nV/√Hz', 'V/√Hz', 'Vrms', 'V', 'A', 'W', 'Hz', 'dBc', 'dB', 'Ω', 'F',
+    's', 'S', 'm²', 'm2', 'm', '°C', 'K', '%', 'bit', 'b'];
+  const NOPREFIX = new Set(['ppm/°C', 'ppm', 'dBc', 'dB', '°C', 'K', '%', 'bit', 'b', 'nV/√Hz']);
+  const UNIT = '(?:[pnμµumkMG]?(?:V/√Hz|Vrms|V|A|W|Hz|Ω|F|s|S|m²|m2|m)|ppm/°C|ppm|nV/√Hz|dBc|dB|°C|K|%|bit|b)';
+  const W = '[\\p{L}\\p{N}_]';                       // 파이썬 \w (한글 포함)
+  // ASCII '-'는 숫자에 붙어 있고 단어·불릿("- 1.8 V")의 일부가 아닐 때만 부호. −, –, +, ± 뒤에는 공백 하나 허용.
+  const SIGN = `(?:(?<![\\p{L}\\p{N}_.)\\]%°])-(?=\\d)|(?<![\\p{L}\\p{N}_.)\\]%°])[−–+](?=\\s?\\d)|±(?=\\s?\\d))`;
+  // 아래첨자·윗첨자 안의 숫자(R_{1A}, V_{BE1})는 값이 아니다
+  const MD_PAIR = new RegExp(`(${SIGN})?\\s?(?<![\\p{L}\\p{N}_.{^])(\\d+(?:\\.\\d+)?)\\s*(${UNIT})(?![A-Za-z])`, 'gu');
+  const GAP_UNIT = 0.35, GAP_SIGN = 0.50;
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+
+  function splitUnit(u) {
+    u = u.replace('µ', 'μ');
+    if (NOPREFIX.has(u)) return ['', u];
+    if (u.length > 1 && (PREFIXES + 'u').includes(u[0]) && BASES.includes(u.slice(1))) return [u[0] === 'u' ? 'μ' : u[0], u.slice(1)];
+    return ['', u];
+  }
+  const normSign = s => (['−', '-', '–'].includes(s || '') ? '-' : (s || ''));
+  const basePattern = b => [...b].map(ch => '°√/²'.includes(ch) ? `(?:${esc(ch)})?\\s*` : esc(ch)).join('');
+
+  // 쪽마다 텍스트와 글자별 위치. pdf.js는 글자 단위 위치를 주지 않아 조각(item) 폭을 글자 수로 나눈다.
+  // 조각 끝·시작 위치는 정확하고, 빠진 기호는 조각을 끊으므로("draws 55" | "A from…") 조각 경계의 틈만 잰다.
+  async function loadPages(pdfjsLib, data) {
+    const doc = await pdfjsLib.getDocument({ data: data.slice ? data.slice(0) : data, disableFontFace: true }).promise;
+    const pages = [];
+    for (let p = 1; p <= doc.numPages; p++) {
+      const page = await doc.getPage(p);
+      const tc = await page.getTextContent();
+      let text = '';
+      const chars = [];
+      let prev = null;
+      for (const it of tc.items) {
+        if (!it.str) { if (it.hasEOL) { text += ' '; chars.push(null); prev = null; } continue; }
+        const [a, b, , , x, y] = it.transform;
+        const size = Math.hypot(a, b) || 1;
+        if (prev && (Math.abs(prev.y - y) > 2 || x - prev.x1 > size * 0.1)) { text += ' '; chars.push(null); }
+        const n = it.str.length, cw = (it.width || size * 0.5 * n) / n;
+        for (let i = 0; i < n; i++) { text += it.str[i]; chars.push({ x0: x + cw * i, x1: x + cw * (i + 1), y, size, item: pages.length * 100000 + tc.items.indexOf(it) }); }
+        prev = { x1: x + (it.width || cw * n), y };
+        if (it.hasEOL) { text += ' '; chars.push(null); prev = null; }
+      }
+      pages.push({ text, chars });
+    }
+    return pages;
+  }
+  function gap(chars, i, j) {
+    const a = chars[i], b = chars[j];
+    if (!a || !b || Math.abs(a.y - b.y) > 2) return 0;
+    if (a.item === b.item) return 0;                   // 같은 조각 안: 위치가 추정값이라 재지 않는다 (숨은 기호는 조각을 끊는다)
+    return (b.x0 - a.x1) / Math.max(b.size, 1);
+  }
+  // 원문에서 [부호] 숫자 [배율] 기본단위 를 모두 찾는다
+  function scan(pages, num, base) {
+    const pat = new RegExp(`(${SIGN})?\\s?(?<![\\d.\\p{L}\\p{N}_])(${esc(num)})(?!\\d|\\.\\d)\\s*([pnμµumkMG]?)\\s*${basePattern(base)}(?![A-Za-z])`, 'gu');
+    const out = [];
+    pages.forEach(({ text, chars }, p) => {
+      for (const m of text.matchAll(pat)) {
+        let sign = normSign(m[1]);
+        let pre = (m[3] || '').replace('µ', 'μ').replace('u', 'μ');
+        if (NOPREFIX.has(base)) pre = '';
+        const n0 = m.index + m[0].indexOf(m[2], m[1] ? m[1].length : 0), n1 = n0 + m[2].length - 1;
+        if (!sign) {                                     // 숫자 앞에 숨은 − / ± ?
+          let j = n0 - 1;
+          while (j > 0 && text[j] === ' ') j--;
+          if (j >= 0 && text[j] !== '(' && gap(chars, j, n0) > GAP_SIGN) sign = 'hidden';
+        }
+        if (!pre && !NOPREFIX.has(base)) {               // 숫자와 단위 사이에 숨은 μ ?
+          let k = n1 + 1;
+          while (k < text.length && text[k] === ' ') k++;
+          if (k < text.length && gap(chars, n1, k) > GAP_UNIT) pre = 'μ';
+        }
+        out.push({ page: p + 1, sign, pre });
+      }
+    });
+    return out;
+  }
+  function signOk(md, pdf) {
+    if (pdf === 'hidden') return ['-', '±', ''].includes(md);
+    const a = md.replace('±', ''), b = pdf.replace('±', '');
+    if (a === '+') return b === '+';
+    return (a === '-') === (b === '-');
+  }
+  const uniq = a => [...new Set(a)];
+  function check(pages, sign, num, unit) {
+    let [pre, base] = splitUnit(unit);
+    if (base === 'm2') base = 'm²';
+    sign = normSign(sign);
+    const occ = scan(pages, num, base);
+    const numRe = new RegExp(`(?<![\\d.])${esc(num)}(?!\\d)`);
+    const numHit = pages.map((pg, i) => numRe.test(pg.text) ? i + 1 : 0).filter(Boolean);
+    if (!occ.length) return numHit.length ? { status: 'NUM-ONLY', pages: numHit.slice(0, 4), note: '숫자는 있으나 이 단위와 함께 나오지 않음' } : { status: 'MISSING', pages: [], note: '원문 텍스트에 없음 (표·그림·수식 안일 수 있음)' };
+    const samePre = occ.filter(o => o.pre === pre);
+    if (samePre.some(o => signOk(sign, o.sign))) return { status: 'PAIR', pages: uniq(samePre.map(o => o.page)).slice(0, 4), note: '' };
+    if (samePre.length) {
+      const signs = uniq(samePre.map(o => o.sign));
+      // 원문 부호가 한 가지이고 숨은 기호가 아니면 그대로 고칠 수 있다 (숨은 기호는 − 인지 ± 인지 알 수 없다)
+      // 온도(°C)의 숨은 기호는 ±일 수 없으니 − 로 본다
+      let only = signs.length === 1 ? (signs[0] === 'hidden' ? (base === '°C' ? '-' : null) : signs[0]) : null;
+      // md가 "+"를 붙였는데 원문에 "+"는 없고 "−"(또는 온도의 숨은 기호)가 있으면 − 가 바뀐 것으로 본다
+      if (only === null && sign === '+' && !signs.includes('+') && (signs.includes('-') || (signs.includes('hidden') && base === '°C'))) only = '-';
+      const fix = only !== null ? { sign: only === '-' ? '−' : only, pre } : null;
+      const shown = uniq(samePre.map(o => o.sign === 'hidden' ? '−/± (숨은 기호)' : o.sign === '-' ? '−' : (o.sign || '없음')));
+      return { status: 'SIGN-MISMATCH', fix, pages: uniq(samePre.map(o => o.page)).slice(0, 4), note: `md 부호 "${sign === '-' ? '−' : (sign || '없음')}", 원문 부호 ${shown.join(', ')}` };
+    }
+    const shown = uniq(occ.map(o => o.pre || '없음'));
+    const pres = uniq(occ.map(o => o.pre));
+    const fix = pres.length === 1 ? { sign: sign === '-' ? '−' : sign, pre: pres[0] } : null;   // 원문 배율이 한 가지일 때만
+    return { status: 'UNIT-MISMATCH', fix, pages: uniq(occ.map(o => o.page)).slice(0, 4), note: `md 배율 "${pre || '없음'}" (${unit}), 원문 배율 ${shown.join(', ')}` };
+  }
+  // md의 숫자+단위 쌍. 숫자·단위 바로 뒤의 대시는 범위("1.8V–5.5V", "5 ppm/°C – 12 ppm/°C")라서 부호가 아니다.
+  function mdPairs(txt) {
+    const out = [];
+    for (const m of txt.matchAll(MD_PAIR)) {
+      let [, sign, num, unit] = m;
+      if (['–', '-', '−'].includes(sign)) {
+        const before = txt.slice(Math.max(0, m.index - 20), m.index).trimEnd();
+        if (new RegExp(`\\d\\s*(?:${UNIT}|ºC)?$`, 'u').test(before)) sign = '';
+      }
+      out.push([sign || '', num, unit]);
+    }
+    return out;
+  }
+  // 참고문헌 목록은 다른 논문의 제목·수치라서 검사·수정 대상이 아니다
+  const REFS = /\n#+\s*(?:\d+\.\s*)?(?:참고\s*문헌|References)(?=[\s(]|$)/i;
+  // 본문 안의 인용 줄(추천 논문, DOI, 따옴표로 묶은 제목)도 다른 논문의 수치라서 뺀다
+  const isCitation = l => /\bDOI\b|doi\.org|"[^"]{25,}"|“[^”]{25,}”/i.test(l);
+  function splitBody(md) { const m = md.match(REFS); return m ? [md.slice(0, m.index), md.slice(m.index)] : [md, '']; }
+  const ORDER = ['SIGN-MISMATCH', 'UNIT-MISMATCH', 'CHECK', 'NUM-ONLY', 'MISSING', 'PAIR'];
+  // 처음 쓰기: checkNumbers(pdfjsLib, pdfBytes, mdText) → { counts, items }
+  async function checkNumbers(pdfjsLib, data, md, pagesIn) {
+    // 생성 표시 줄(> 생성: …)과 참고문헌 목록은 원문 수치가 아니므로 뺀다
+    const body = splitBody(md)[0].split('\n').filter(l => !/^>\s*생성:/.test(l) && !isCitation(l)).join('\n');
+    const pages = pagesIn || await loadPages(pdfjsLib, data);
+    const keyOf = p => p.join('\u0001');
+    const all = uniq(mdPairs(body).map(keyOf)).map(k => k.split('\u0001'));
+    const prose = new Set(body.split('\n').filter(l => !l.trimStart().startsWith('|')).flatMap(l => mdPairs(l).map(keyOf)));
+    const counts = Object.fromEntries(ORDER.map(k => [k, 0]));
+    const items = all.map(([sign, num, unit]) => {
+      let r = check(pages, sign, num, unit);
+      if ((r.status === 'SIGN-MISMATCH' || r.status === 'UNIT-MISMATCH') && !prose.has(keyOf([sign, num, unit])))
+        r = { ...r, status: 'CHECK', note: '표에만 나오는 값 · ' + r.note };
+      counts[r.status]++;
+      return { text: `${sign}${num} ${unit}`, sign, num, unit, ...r };
+    });
+    items.sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
+    return { counts, items, total: items.length };
+  }
+
+  // ---------- 자동 수정 ----------
+  // 부호·배율이 원문과 다르고 원문 값이 한 가지로 정해지는 것만 원문대로 바꾼다. 표에만 있는 값(CHECK)은 건드리지 않는다.
+  function corrected(it) {
+    const [, base] = splitUnit(it.unit);
+    return `${it.fix.sign}${it.num} ${it.fix.pre}${base}`;
+  }
+  function replacePair(text, it) {
+    const sign = it.sign ? esc(it.sign) : '';
+    const lead = it.sign ? `${sign}\\s?` : `(?<![−–+±\\-]\\s?)`;
+    const re = new RegExp(`${lead}(?<![\\p{L}\\p{N}_.{^])${esc(it.num)}(\\s*)${esc(it.unit)}(?![A-Za-z])`, 'gu');
+    const [, base] = splitUnit(it.unit);
+    let n = 0;
+    const out = text.replace(re, (m, sp) => { n++; return `${it.fix.sign}${it.num}${sp}${it.fix.pre}${base}`; });
+    return [out, n];
+  }
+  // opts.keepSign: 부호를 지우는 수정은 하지 않는다 (키워드를 md에 맞출 때)
+  async function fixText(pdfjsLib, data, text, pagesIn, opts = {}) {
+    const pages = pagesIn || await loadPages(pdfjsLib, data);
+    const before = await checkNumbers(null, null, text, pages);
+    let out = text;
+    const fixes = [];
+    for (const it of before.items) {
+      if (!it.status.endsWith('MISMATCH') || !it.fix) continue;
+      if (it.sign === '±' && it.fix.sign !== '±') continue;           // ± 와 − 는 어느 쪽이 맞는지 정할 수 없다
+      if (opts.keepSign && it.sign && !it.fix.sign) continue;
+      const [body, refs] = splitBody(out);
+      let n = 0;
+      const t = body.split('\n').map(l => { if (isCitation(l) || /^>\s*생성:/.test(l)) return l; const [x, k] = replacePair(l, it); n += k; return x; }).join('\n');
+      if (n) { out = t + refs; fixes.push({ from: it.text, to: corrected(it), count: n, pages: it.pages }); }
+    }
+    const after = fixes.length ? await checkNumbers(null, null, out, pages) : before;
+    return { text: out, fixes, before, after, pages };
+  }
+  // 슬라이드 제목·키워드: 고친 md를 기준으로 맞춘다 (슬라이드는 md만 보고 만들므로).
+  // 기준 글에서 참고문헌·인용 줄은 빼고, V_{BE} 같은 아래첨자 표기는 풀어 둔다. md에 없는 값은 건드리지 않는다.
+  async function fixLinesByMd(lines, md) {
+    const ref = splitBody(md)[0].split('\n').filter(l => !isCitation(l) && !/^>\s*생성:/.test(l)).join('\n').replace(/[_^]\{([^}]*)\}/g, '$1');
+    const r = await fixText(null, null, lines.join('\n'), [{ text: ref, chars: [] }], { keepSign: true });
+    return { lines: r.text.split('\n'), fixes: r.fixes, after: r.after };
+  }
+
+  const api = { checkNumbers, fixText, fixLinesByMd, mdPairs, loadPages, splitUnit };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else Object.assign(root, api);
+})(typeof window !== 'undefined' ? window : globalThis);

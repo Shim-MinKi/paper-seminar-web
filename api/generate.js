@@ -21,6 +21,7 @@ export const MD_PROMPT = `너는 회로 분야 논문 세미나 준비를 돕는
 - 수치·단위·변수는 LaTeX($…$, \text, \mu)를 쓰지 않고 일반 문자로 쓴다 (55 μA, V_BE, g_m = 50 μS).
 - 표를 옮길 때 각주 기호(ᴬ, ᴮ, *, a, b)를 원문 그대로 옮긴다. 기호를 바꾸거나 빠뜨리지 않는다.
 - 쪽 번호는 PDF 쪽 번호(1부터)만 쓴다. 저널 쪽 번호를 쓰지 않는다.
+- 내보내기 전 최종 점검: md에 쓴 숫자마다 원문의 해당 쪽을 다시 보고 부호(−40, ±0.15), 배율 접두사(μ, m, k, n), 단위(°C, ppm/°C, √Hz)가 원문과 글자 그대로 같은지 확인하고, 다르면 원문대로 고친다. 원문에서 찾을 수 없는 숫자는 지운다.
 - 회로 용어는 영어 그대로 쓰고(chopping, offset, trim 등) 문서 전체에서 하나로 통일한다.
 
 [먼저 할 일 — 인벤토리]
@@ -126,7 +127,7 @@ export default async function handler(req, res) {
   const out = r.data;
   if (!out.md || out.md.length < 500) return fail(res, 502, 'ai_incomplete', 'AI 결과에 md가 비어 있거나 너무 짧아요. 다시 시도해 주세요.');
   // 파일만 받은 사람도 어떤 모델이 만든 결과인지 알 수 있게 md 첫머리(제목 다음 줄)에 적는다
-  const stamp = `> 생성: Paper → Seminar 웹 v0.5 · 모델 ${r.model} · ${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)} (AI 초안 — 수치와 그림 번호는 원문과 대조할 것)`;
+  const stamp = `> 생성: Paper → Seminar 웹 v0.7 · 모델 ${r.model} · ${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)} (AI 초안 — 수치와 그림 번호는 원문과 대조할 것)`;
   const lines = out.md.split('\n');
   const at = lines.findIndex(l => l.startsWith('# '));
   lines.splice(at >= 0 ? at + 1 : 0, 0, stamp);

@@ -48,6 +48,12 @@
   th { color:var(--sub); font-weight:600; }
   .muted { color:var(--sub); font-size:13px; }
   pre.preview { max-height:340px; overflow:auto; background:#fbfbfa; border:1px solid var(--line); border-radius:6px; padding:12px; font-size:12.5px; white-space:pre-wrap; }
+  .checksum { margin:0 0 8px; font-size:14px; }
+  .checksum b.bad { color:var(--bad); } .checksum b.ok { color:var(--ok); }
+  table.check td:first-child { white-space:nowrap; font-variant-numeric:tabular-nums; }
+  table.check .tag { font-size:12px; padding:1px 6px; border-radius:4px; white-space:nowrap; }
+  .tag.bad { background:#fdf1f0; color:var(--bad); } .tag.warn { background:#fdf6e9; color:var(--warn); }
+  details summary { cursor:pointer; font-size:14px; color:var(--sub); margin:6px 0; }
   footer { color:var(--sub); font-size:12.5px; text-align:center; padding:20px 0 40px; }
 </style>
 </head>
@@ -90,8 +96,9 @@
       <li data-k="upload">PDF 확인</li>
       <li data-k="figs">브라우저에서 그림·표·수식 잘라내기 (AI 사용 안 함)</li>
       <li data-k="md">1단계: AI가 논문을 읽고 학습경로 md 작성</li>
-      <li data-k="slides">2단계: AI가 md만 보고 슬라이드 구성</li>
-      <li data-k="ppt">PPT 만들기</li>
+      <li data-k="check">md의 숫자·단위를 원문과 대조하고 고치기 (AI 사용 안 함)</li>
+      <li data-k="slides">2단계: AI가 고친 md를 보고 슬라이드 구성</li>
+      <li data-k="ppt">PPT 만들기 (키워드 숫자를 고친 md와 맞추기)</li>
     </ol>
     <div class="status" id="status"></div>
 
@@ -102,6 +109,13 @@
         <button class="ghost" id="again">다른 논문</button>
       </div>
       <p class="muted" id="meta"></p>
+      <div id="check" hidden>
+        <h2 style="margin-top:18px">원문 수치 대조</h2>
+        <p class="checksum" id="check-sum"></p>
+        <table id="check-bad" class="check"></table>
+        <details id="check-fixed"><summary id="check-fixed-sum"></summary><table id="check-fixed-list" class="check"></table></details>
+        <details id="check-more"><summary id="check-more-sum"></summary><table id="check-list" class="check"></table></details>
+      </div>
       <h2 style="margin-top:18px">md 미리보기</h2>
       <pre class="preview" id="preview"></pre>
     </div>
@@ -118,13 +132,14 @@
     </table>
   </section>
 </main>
-<footer>AI+X: 연구자를 위한 생성형 AI · 2026-2 기말 프로젝트 · v0.5</footer>
+<footer>AI+X: 연구자를 위한 생성형 AI · 2026-2 기말 프로젝트 · v0.7</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';</script>
 <script src="figs.js"></script>
+<script src="numcheck.js"></script>
 <script src="ppt.js"></script>
 <script src="app.js"></script>
 </body>

@@ -1,4 +1,5 @@
 // app.js — browser side: PDF 선택 → /api/generate (md) → /api/slides (md만 보고 슬라이드) → md + PPTX 다운로드
+// 브라우저에서 AI 없이: 그림·표·수식 잘라내기(figs.js), md 수치 원문 대조(numcheck.js)
 (() => {
   const MAX = 3 * 1024 * 1024;
   const $ = id => document.getElementById(id);
@@ -15,7 +16,7 @@
   function resetSteps() { document.querySelectorAll('#steps li').forEach(li => li.className = ''); }
 
   function pick(f) {
-    result = null; $('result').hidden = true; setStatus(); resetSteps(); $('steps').hidden = true;
+    result = null; $('result').hidden = true; $('check').hidden = true; setStatus(); resetSteps(); $('steps').hidden = true;
     if (!f) return;
     const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
     if (!isPdf) { file = null; $('go').disabled = true; $('fileinfo').textContent = ''; return setStatus('err', 'PDF 파일만 올릴 수 있어요.'); }
@@ -69,15 +70,38 @@
       })().then(f => { step('figs', 'ok'); return f; }, e => { console.warn(e); step('figs', 'fail'); return []; });
       // 1단계: PDF → md
       const j = await post('/api/generate', { pdf_base64: b64, filename: file.name, model });
-      mdBlob = new Blob([j.md], { type: 'text/markdown;charset=utf-8' });
-      $('preview').textContent = j.md;
-      step('md', 'ok'); step('slides', 'now');
-      // 2단계: md만 보고 슬라이드 계획 (논문 PDF는 보내지 않는다)
+      step('md', 'ok'); step('check', 'now');
+      // md의 숫자+단위를 원문과 대조하고, 원문 값이 하나로 정해지는 부호·배율 오류는 원문대로 고친다 (AI 사용 안 함)
+      let md = j.md, mdFix = null;
+      try {
+        mdFix = await window.fixText(window.pdfjsLib, new Uint8Array(await file.arrayBuffer()), j.md);
+        md = mdFix.text;
+        const a = mdFix.after, look = a.counts.CHECK + a.counts['NUM-ONLY'] + a.counts.MISSING;
+        md = md.replace('(AI 초안 — 수치와 그림 번호는 원문과 대조할 것)',
+          `(AI 초안 · 숫자+단위 ${a.total}개 원문 대조, 자동 수정 ${mdFix.fixes.length}개 · 표·그림 안의 값 ${look}개와 그림 번호는 원문 확인)`);
+        step('check', 'ok');
+      } catch (e) { console.warn(e); step('check', 'fail'); }
+      mdBlob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      $('preview').textContent = md;
+      step('slides', 'now');
+      // 2단계: 고친 md만 보고 슬라이드 계획 (논문 PDF는 보내지 않는다)
       let s;
-      try { s = await post('/api/slides', { md: j.md, model }); }
-      catch (e) { $('dl-ppt').disabled = true; $('result').hidden = false; throw new Error('md는 완성됐어요 (위에서 내려받을 수 있어요). 슬라이드 단계에서 문제가 생겼어요: ' + e.message); }
+      try { s = await post('/api/slides', { md, model }); }
+      catch (e) { showCheck(mdFix, null); $('dl-ppt').disabled = true; $('result').hidden = false; throw new Error('md는 완성됐어요 (아래에서 내려받을 수 있어요). 슬라이드 단계에서 문제가 생겼어요: ' + e.message); }
       step('slides', 'ok'); step('ppt', 'now');
-      result = { ...j, slides: s.slides };
+      // 슬라이드 제목·키워드의 숫자는 고친 md와 대조해 md 값으로 맞춘다 (슬라이드는 md만 보고 만들므로 기준은 md).
+      // md에 없는 값은 건드리지 않는다.
+      let pptFix = null;
+      if (mdFix) {
+        try {
+          const lines = s.slides.flatMap(x => [x.title, ...(x.keywords || [])]).map(t => window.tex2uni ? window.tex2uni(t) : t);
+          pptFix = await window.fixLinesByMd(lines, md);
+          let i = 0;
+          for (const x of s.slides) { x.title = pptFix.lines[i++]; x.keywords = (x.keywords || []).map(() => pptFix.lines[i++]); }
+        } catch (e) { console.warn(e); pptFix = null; }
+      }
+      showCheck(mdFix, pptFix);
+      result = { ...j, md, slides: s.slides };
       const figs = await figJob;
       pptBlob = await window.buildPptx(result, figs);
       $('dl-ppt').disabled = false;
@@ -96,6 +120,31 @@
     }
   });
 
+  // ---------- 수치 대조 결과 ----------
+  // 결론을 먼저: "원문과 다른 값 없음 · 자동 수정 n개". 표·그림 안의 값은 개수만 보이고 목록은 접어 둔다.
+  const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const pg = p => (p && p.length ? ` <span class="muted">(원문 p.${p.join(', ')})</span>` : '');
+  function showCheck(mdFix, pptFix) {
+    if (!mdFix) { $('check').hidden = true; return; }
+    const a = mdFix.after;
+    const left = a.items.filter(i => i.status.endsWith('MISMATCH'));
+    const look = a.items.filter(i => ['CHECK', 'NUM-ONLY', 'MISSING'].includes(i.status));
+    const fixes = [...mdFix.fixes.map(f => ({ ...f, where: 'md' })), ...((pptFix && pptFix.fixes) || []).map(f => ({ ...f, where: 'PPT' }))];
+    const nm = mdFix.fixes.length, np = pptFix ? pptFix.fixes.length : 0;
+    $('check-sum').innerHTML = (left.length
+      ? `<b class="bad">원문과 다른 값 ${left.length}개</b>가 남았어요 (원문 값이 여러 가지라 자동으로 못 고침). 아래 값만 직접 확인하세요.`
+      : `<b class="ok">✓ 원문과 다른 값 없음</b>`) +
+      ` · 숫자+단위 ${a.total}개 대조 · 자동 수정 md ${nm}개${pptFix ? `, PPT ${np}개` : ''}`;
+    $('check-bad').innerHTML = left.map(it => `<tr><td>${esc(it.text)}</td><td>${esc(it.note)}${pg(it.pages)}</td></tr>`).join('');
+    $('check-fixed').hidden = !fixes.length;
+    $('check-fixed-sum').textContent = `고친 내용 ${fixes.length}개 보기`;
+    $('check-fixed-list').innerHTML = fixes.map(f => `<tr><td>${f.where}</td><td>${esc(f.from)} → <b>${esc(f.to)}</b>${f.where === 'md' ? pg(f.pages) : ' <span class="muted">(md 값으로)</span>'}</td></tr>`).join('');
+    $('check-more').hidden = !look.length;
+    $('check-more-sum').textContent = `텍스트로 대조할 수 없는 값 ${look.length}개 보기 (표·그림 안의 값 — 발표 전에 원문 확인)`;
+    $('check-list').innerHTML = look.map(it => `<tr><td>${esc(it.text)}</td><td>${it.status === 'MISSING' ? '원문 텍스트에 없음' : it.status === 'CHECK' ? '표에만 있는 값' : '숫자는 있으나 단위가 붙어 있지 않음'}${pg(it.pages)}</td></tr>`).join('');
+    $('check').hidden = false;
+  }
+
   function save(blob, name) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = name;
@@ -105,6 +154,6 @@
   $('dl-md').addEventListener('click', () => mdBlob && save(mdBlob, `${baseName}_Learning_Path.md`));
   $('dl-ppt').addEventListener('click', () => pptBlob && save(pptBlob, `${baseName}_Seminar.pptx`));
   $('again').addEventListener('click', () => { input.value = ''; file = null; $('fileinfo').textContent = ''; $('go').disabled = true;
-    $('result').hidden = true; $('steps').hidden = true; setStatus(); window.scrollTo(0, 0); });
+    $('result').hidden = true; $('check').hidden = true; $('steps').hidden = true; setStatus(); window.scrollTo(0, 0); });
 
 })();
