@@ -134,31 +134,41 @@
       };
       // 학회 그림 액자(회색 가는 테두리)가 잘린 그림·캡션 가장자리에 남으면 떼어 낸다.
       // 가장자리 12pt 안에서, 바깥은 비어 있고, 폭 5px 이하·회색(가장 어두운 점도 150 이상)·그림은 높이(폭) 거의 전부(95%), 캡션은 45% 넘게 이어진 선만 대상.
-      const trimFrame = (im, need) => {           // need: 선이 덮어야 하는 비율 (그림 0.95, 캡션 0.45)
+      const trimFrame = (im, need, dark = false) => {   // dark: 그림(Figure)만 — 검은 액자 선·머리 띠도 뗀다 (표 테두리는 건드리지 않음)           // need: 선이 덮어야 하는 비율 (그림 0.95, 캡션 0.45)
         if (!im) return im;
         const { canvas: c, w, h } = im;
         const d = c.getContext('2d').getImageData(0, 0, w, h).data;
         const isInk = (x, y) => { const k = (y * w + x) * 4; return d[k] < INK || d[k + 1] < INK || d[k + 2] < INK; };
         const lum = (x, y) => { const k = (y * w + x) * 4; return Math.min(d[k], d[k + 1], d[k + 2]); };
+        let lo = [0, 0], hi = [h - 1, w - 1];           // 세로선은 [lo[0], hi[0]] 줄 안에서, 가로선은 [lo[1], hi[1]] 칸 안에서 센다
         const line = (vert, i) => {                     // [덮는 비율, 가장 어두운 값]
-          const n = vert ? h : w; let cnt = 0, mn = 255;
-          for (let j = 0; j < n; j++) { const x = vert ? i : j, y = vert ? j : i; if (isInk(x, y)) { cnt++; mn = Math.min(mn, lum(x, y)); } }
-          return [cnt / n, mn];
+          const a = vert ? lo[0] : lo[1], b = vert ? hi[0] : hi[1]; let cnt = 0, mn = 255;
+          for (let j = a; j <= b; j++) { const x = vert ? i : j, y = vert ? j : i; if (isInk(x, y)) { cnt++; mn = Math.min(mn, lum(x, y)); } }
+          return [cnt / (b - a + 1), mn];
         };
         const edge = (vert, from, step) => {            // 떼어 낼 새 경계(그 줄부터 남김) 또는 from
           const n = vert ? w : h, lim = Math.min(n >> 2, 12 * SCALE);
           for (let k = 0; k < lim; k++) {
             const i = from + step * k, [cv, mn] = line(vert, i);
-            if (cv < 0.02) continue;                    // 바깥 빈칸
-            if (cv < need || mn < 150) return from;     // 선이 아닌 잉크가 먼저 나오면 그대로
-            let r = 1; while (r <= 6) { const [c2, m2] = line(vert, i + step * r); if (c2 < need || m2 < 150) break; r++; }
-            if (r > 5) return from;                     // 넓은 회색 면(배경 칸)은 선이 아니다
+            if (cv < 0.02 || (dark && cv < 0.15 && k < lim - 1)) continue;   // 바깥 빈칸 (그림: 옆 칸 그림의 작은 조각도 바깥으로 봄)
+            const lineOk = (c, m) => c >= need && (dark || m >= 150);
+            if (!lineOk(cv, mn)) return from;           // 선이 아닌 잉크가 먼저 나오면 그대로
+            const maxR = dark ? 8 * SCALE : 5;
+            let r = 1; while (r <= maxR + 1) { const [c2, m2] = line(vert, i + step * r); if (!lineOk(c2, m2)) break; r++; }
+            if (r > maxR) return from;                  // 넓은 면(배경 칸)은 선이 아니다
             if (line(vert, i + step * r)[0] >= 0.05) return from;   // 선 안쪽이 바로 내용이면(표 테두리의 흐린 가장자리 등) 액자가 아니다
             return i + step * r;
           }
           return from;
         };
-        const x0 = edge(true, 0, 1), x1 = edge(true, w - 1, -1), y0 = edge(false, 0, 1), y1 = edge(false, h - 1, -1);
+        const rep = (vert, from, step) => { let a = from; for (let t = 0; t < 3; t++) { const b = edge(vert, a, step); if (b === a) break; a = b; } return a; };
+        const edgeAt = (vert, from, step) => rep(vert, from, step);
+        // 위아래를 먼저 떼고, 남은 줄 안에서 좌우를 본 뒤, 남은 칸 안에서 위아래를 한 번 더 본다
+        let y0 = edgeAt(false, 0, 1), y1 = edgeAt(false, h - 1, -1);
+        lo[0] = y0; hi[0] = y1;
+        const x0 = edgeAt(true, 0, 1), x1 = edgeAt(true, w - 1, -1);
+        lo[1] = x0; hi[1] = x1;
+        y0 = edgeAt(false, y0, 1); y1 = edgeAt(false, y1, -1);
         if (x0 === 0 && x1 === w - 1 && y0 === 0 && y1 === h - 1) return im;
         const nw = x1 - x0 + 1, nh = y1 - y0 + 1;
         if (nw < w * 0.7 || nh < h * 0.7) return im;
@@ -182,9 +192,14 @@
         for (const o of caps) {
           if (o === cap) continue;
           const ol = o.line;
-          if (Math.min(ol.y1, L.y1) - Math.max(ol.y0, L.y0) <= 2) continue;
-          if (ol.x0 >= L.x1 - 2) { cx1 = Math.min(cx1, ol.x0 - 3); splitR = ol.x0; }
-          else if (ol.x1 <= L.x0 + 2) { cx0 = Math.max(cx0, L.x0 - 6); splitL = L.x0; }
+          const side = (o.blk || [ol]).some(b => (cap.blk || [L]).some(a => Math.min(b.y1, a.y1) - Math.max(b.y0, a.y0) > 2));
+          if (!side) continue;
+          const oX0 = Math.min(...(o.blk || [ol]).map(b => b.x0)), oX1 = Math.max(...(o.blk || [ol]).map(b => b.x1));
+          const myX0 = Math.min(...(cap.blk || [L]).map(b => b.x0)), myX1 = Math.max(...(cap.blk || [L]).map(b => b.x1));
+          // 경계는 옆 캡션 바로 앞까지 넓게 잡는다: 칸 사이의 액자 선은 trimFrame이 떼고, 캡션보다 앞으로 나온 식(그림 2의 V_B')도 살린다
+          // (2단 쪽에서는 쪽 가운데를 8pt까지 넘을 수 있게)
+          if (oX0 >= myX1 - 2) { cx1 = Math.min(oX0 - 2, Math.max(cx1, W / 2 + 8)); splitR = oX0; }
+          else if (oX1 <= myX0 + 2) { cx0 = Math.max(oX1 + 2, Math.min(cx0, W / 2 - 8)); splitL = myX0; }
         }
         for (const l of lines) {                         // 숨은 기호 때문에 따로 잡힌 같은 줄 조각도 캡션에 넣는다
           if (cap.blk.includes(l) || l.x0 < cx0 - 2 || l.x1 > cx1 + 2) continue;
@@ -294,7 +309,9 @@
             if (clean) artTop = start / SCALE + 4;              // crop()에서 4pt 위로 여유를 두므로 보정
           }
         }
-        const art = trimFrame(crop(ax0, artTop - 4, ax1, cap.kind === 'fig' ? Math.min(tight[3] + 3, capTop - 1) : tight[3] + 3, []), 0.95);
+        const artBot = cap.kind === 'fig' ? Math.min(tight[3] + 3, capTop - 1) : tight[3] + 3;
+        const artMask = otherCaps.filter(b => b.x1 > ax0 && b.x0 < ax1 && b.y1 > artTop - 4 && b.y0 < artBot).map(b => [b.x0 - 1, b.y0 - 1, b.x1 + 1, b.y1 + 1]);
+        const art = trimFrame(crop(ax0, artTop - 4, ax1, artBot, artMask), 0.95, cap.kind === 'fig');
         // 캡션만 따로 (원문 모양 그대로: μ·√·아래첨자 유지). pt = 캡션 글자 크기 → 슬라이드에서 크기를 맞추는 기준
         const capIm = trimFrame(crop(capX0 - 2, capTop - 1.5, capX1 + 2, keepBot + 1.5, masks), 0.45);
         const capPt = cap.blk.map(b => b.h).sort((a, b) => a - b)[Math.floor(cap.blk.length / 2)] || 8;
