@@ -12,9 +12,10 @@ export const SLIDE_PROMPT = `아래 학습경로 md 하나만 보고 영어 세�
 - 섹션 순서: Key Concept → Motivation → Implementation → Results.
 - Motivation의 마지막은 figure가 빈 "Problem Statement" 슬라이드 (목표 사양, 기존 방법의 한계, 이 논문의 접근).
 - md에 없는 형용사·설명·강조어(complete, seamless, dramatic, at high temperature, N× 등)를 붙이지 않는다.
-- 배율·비율 표현(25-fold, 10× improvement, 4 times)은 md 원문에 그 숫자와 함께 적혀 있을 때만 쓴다. 비교는 두 값으로 적는다 (13.19 → 0.51 ppm/°C).
-- "sub-ppm", "Sub-1 ppm/°C", "sub-μW" 같은 정성적 크기 표현은 md 본문에 같은 표현이 있을 때만 쓴다. 최고값과 평균값을 섞지 않는다 (최고 TC 0.51 ppm/°C, 평균 TC 1.02 ppm/°C처럼 따로 적는다).
   md가 "추정"으로 쓴 것은 "(probable)", "(believed)"를 붙인다.
+- 배율·비율 표현(25-fold, 10× improvement, 4 times)은 md 원문에 그 숫자와 함께 적혀 있을 때만 쓴다. 비교는 두 값으로 적는다 (A → B).
+- 키워드 한 줄에는 md의 한 문장이나 표의 한 칸이 말하는 내용만 담는다. 조건이나 대상이 다른 값(최고값과 평균값, 다른 측정·트리밍 조건, 표의 다른 행·열)을 한 줄로 연결하거나 with·by·across로 묶지 않는다.
+- md 본문에 없는 값·주장·비교·평가를 만들지 않는다. 참고문헌 제목에 나온 표현을 이 논문의 결과로 쓰지 않는다.
 - 단위 기호는 md의 글자를 그대로 복사한다. μ를 u, α 등 다른 글자로 바꾸지 않는다 (55 μA, 50 μS).
 - 키워드에 LaTeX 명령(\\mu, \\pm, \\Omega, \\approx, \\rightarrow, \\circ, $)을 쓰지 않는다. 유니코드 글자를 그대로 쓴다 (μ, ±, Ω, ≈, →, °C, β, Δ, √Hz). 아래첨자만 V_{BE} 형식을 쓴다.
 - 슬라이드의 모든 글은 영어다. 한국어 단어를 남기지 않는다.
