@@ -290,16 +290,32 @@
     return units.map(u => new Set(valsIn(u)));
   }
   function checkSources(slides, md) {
-    const units = mdUnits(md), dropped = [];
+    const units = mdUnits(md), dropped = [], trimmed = [];
+    const ok = v => !v.length || units.some(u => v.every(n => u.has(n)));
     for (const x of slides) {
-      x.keywords = (x.keywords || []).filter(k => {
+      const out = [];
+      for (const k of (x.keywords || [])) {
         const v = [...new Set(valsIn(k))];
-        if (!v.length) return true;
-        if (units.some(u => v.every(n => u.has(n)))) return true;
+        if (ok(v)) { out.push(k); continue; }
+        // 줄 전체가 근거를 못 찾으면, 값이 든 괄호(측정 조건 등)를 떼어 본다. 괄호 밖 값이 md 한 곳에서 함께 확인되면
+        // 그 근거와 함께 확인되는 괄호만 남기고 나머지 괄호를 뗀 줄을 쓴다. 괄호 밖에 값이 없거나 그래도 안 맞으면 줄을 뺀다.
+        const groups = [...String(k).matchAll(/\s*\([^()]*\)/g)].filter(m => valsIn(m[0]).length);
+        let core = String(k);
+        for (const g of groups) core = core.replace(g[0], '');
+        const vc = [...new Set(valsIn(core))];
+        if (groups.length && vc.length && ok(vc)) {
+          let line = String(k);
+          for (const g of groups) if (!ok([...new Set([...vc, ...valsIn(g[0])])])) line = line.replace(g[0], '');
+          line = line.replace(/\s{2,}/g, ' ').trim();
+          trimmed.push({ from: String(k).replace(/^- /, ''), to: line.replace(/^- /, '') });
+          out.push(line);
+          continue;
+        }
         dropped.push(String(k).replace(/^- /, ''));
-        return false;
-      });
+      }
+      x.keywords = out;
     }
+    dropped.trimmed = trimmed;
     return dropped;
   }
 

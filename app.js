@@ -195,6 +195,7 @@
     if (mdFix.pp) fixes.push(...mdFix.pp.fixes.map(f => ({ where: 'md', from: f.from, to: f.to + ' (PDF 쪽 번호·쪽수)', pages: [] })));
     if (mdFix.table) fixes.push(...mdFix.table.fixes.map(f => ({ where: 'md', from: f.from, to: f.to + ' (부호)', pages: [] })));
     if (mdFix.ratio) fixes.push(...mdFix.ratio.removed.map(t => ({ where: 'md', from: t, to: '(지움 — 원문에 없는 배율 표현)', pages: [] })));
+    if (pptFix && pptFix.srcDropped && pptFix.srcDropped.trimmed) fixes.push(...pptFix.srcDropped.trimmed.map(t => ({ where: 'PPT', from: t.from, to: t.to, note: 'md 한 곳에서 함께 찾지 못한 괄호 조건을 뗌', pages: [] })));
     if (pptFix && pptFix.srcDropped) fixes.push(...pptFix.srcDropped.map(t => ({ where: 'PPT', from: t, to: '(키워드 줄 뺌 — md의 한 문장·표의 한 줄이나 한 열에서 이 값들을 함께 찾지 못함)', pages: [] })));
     if (pptFix && pptFix.ratioDropped) fixes.push(...pptFix.ratioDropped.map(t => ({ where: 'PPT', from: t, to: '(키워드 줄 뺌 — 원문에 없는 배율 표현)', pages: [] })));
     const nm = mdFix.fixes.length + ((mdFix.ratio && mdFix.ratio.removed.length) || 0) + ((mdFix.table && mdFix.table.fixes.length) || 0) + ((mdFix.pp && mdFix.pp.fixes.length) || 0), np = pptFix ? pptFix.fixes.length + (pptFix.ratioDropped || []).length : 0;
