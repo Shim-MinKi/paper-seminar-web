@@ -194,8 +194,20 @@
   }
   // 슬라이드 제목·키워드: 고친 md를 기준으로 맞춘다 (슬라이드는 md만 보고 만들므로).
   // 기준 글에서 참고문헌·인용 줄은 빼고, V_{BE} 같은 아래첨자 표기는 풀어 둔다. md에 없는 값은 건드리지 않는다.
+  // md 표는 단위를 칸이 아니라 첫 칸 "(V)", "[uW]"에 적는다. 대조 기준에서는 그 단위를 각 칸 숫자에 붙여 준다.
+  // (Fan 비교표 "Supply voltage (V) | 5 | 3 |"를 단위 없이 두면, 키워드 "3 V"가 본문의 다른 값 "3 μV"로 잘못 고쳐졌다)
+  function tableWithUnits(l) {
+    if (!l.trimStart().startsWith('|')) return l;
+    const cells = l.split('|').slice(1, -1);
+    if (cells.length < 2) return l;
+    const m = cells[0].match(/[(\[]\s*([^()\[\]\d]{1,12}?)\s*[)\]]\s*$/);   // 숫자가 든 괄호(측정 조건)는 단위가 아니다
+    if (!m || !/[A-Za-zμΩ%°]/.test(m[1])) return l;
+    const unit = m[1].replace(/^u(?=[A-Za-z])/, 'μ');
+    if (!new RegExp('^' + VUNIT).test(unit)) return l;     // "(LR)"처럼 단위가 아닌 약어는 붙이지 않는다
+    return cells[0] + ' ' + cells.slice(1).map(c => c.replace(/([−–-]?\d+(?:\.\d+)?)(?![\d.]|\s*[A-Za-zμΩ%°])/g, `$1 ${unit}`)).join(' | ');
+  }
   async function fixLinesByMd(lines, md) {
-    const ref = splitBody(md)[0].split('\n').filter(l => !isCitation(l) && !/^>\s*생성:/.test(l)).join('\n').replace(/[_^]\{([^}]*)\}/g, '$1');
+    const ref = splitBody(md)[0].split('\n').filter(l => !isCitation(l) && !/^>\s*생성:/.test(l)).map(tableWithUnits).join('\n').replace(/[_^]\{([^}]*)\}/g, '$1');
     const r = await fixText(null, null, lines.join('\n'), [{ text: ref, chars: [] }], { keepSign: true });
     return { lines: r.text.split('\n'), fixes: r.fixes, after: r.after };
   }
@@ -257,6 +269,56 @@
       return true;
     });
     return { lines: kept, dropped };
+  }
+
+  // ---------- 키워드 근거 확인 (논문과 무관한 일반 규칙) ----------
+  // 키워드에 든 값(숫자+단위)은 모두 md의 한 문장, 표의 한 줄, 또는 표의 한 열 안에 함께 있어야 한다.
+  // 서로 다른 문장·칸의 값을 한 줄로 묶은 키워드, 근거로 인정하지 않는 곳(참고문헌·추천 문헌 줄)에서 가져온 값이 든 줄은 뺀다.
+  // 값은 단위가 붙은 숫자만 본다(10 chips, 20 samples, 2-point, Gm1 같은 개수·이름은 보지 않음). 부호는 따로 검사하므로 뗀다.
+  const VUNIT = '(?:(?:[afpnμumkMGT]?(?:Hz|Vrms|Vpp|V|A|W|F|Ω|S|s|m²|m2|m|dBFS|dBc|dB|J|bit|b|K)|ppm|ppb)(?![A-Za-z])|%|°C)';
+  const VAL = new RegExp(`(?<![A-Za-zα-ωΑ-Ωμ'’\\[\\d.])(\\d+(?:\\.\\d+)?)(?:\\s?(?:~|to|–|-)\\s?\\d+(?:\\.\\d+)?)*\\s?(?=${VUNIT})`, 'g');
+  const valsIn = s => {
+    const t = String(s).replace(/[_^]\{([^}]*)\}/g, '$1');
+    const out = [];
+    for (const m of t.matchAll(VAL)) for (const n of m[0].match(/\d+(?:\.\d+)?/g)) out.push(String(+n));
+    return out;
+  };
+  // 참고문헌·추천 문헌 줄: 따옴표로 묶인 긴 제목에 학회·권·연도 같은 서지 표시가 함께 있는 줄 (본문 속 따옴표 인용은 제외)
+  const isRefLine = l => /\bDOI\b|doi\.org/i.test(l) || (/"[^"]{25,}"|“[^”]{25,}”/.test(l) && /et al\.|IEEE|ISSCC|JSSC|VLSI|Proc\.|vol\.|pp\.|\b(?:19|20)\d{2}\b/.test(l));
+  function mdUnits(md) {
+    const units = [];
+    let table = [];
+    const flush = () => {                        // 표의 각 열 (첫 칸의 단위를 붙인 뒤)
+      if (table.length > 1) {
+        const rows = table.map(l => tableWithUnits(l).split('|'));
+        const w = Math.max(...rows.map(r => r.length));
+        for (let j = 1; j < w; j++) units.push(rows.map(r => r[j] || '').join(' '));
+      }
+      table = [];
+    };
+    for (const l of splitBody(md)[0].split('\n')) {
+      const isRow = l.trimStart().startsWith('|');
+      if (!isRow) flush();
+      if (!l.trim() || /^>\s*생성:/.test(l) || isRefLine(l)) continue;
+      if (/^##/.test(l)) continue;                 // 소제목(# 제목 줄은 논문 제목이라 근거로 둔다)
+      if (isRow) { if (/^\s*\|[\s:|-]+\|\s*$/.test(l)) continue; units.push(tableWithUnits(l)); table.push(l); continue; }
+      for (const s of l.split(/(?<=[.!?。])\s+(?=[^\s\d)])/)) units.push(s);
+    }
+    flush();
+    return units.map(u => new Set(valsIn(u)));
+  }
+  function checkSources(slides, md) {
+    const units = mdUnits(md), dropped = [];
+    for (const x of slides) {
+      x.keywords = (x.keywords || []).filter(k => {
+        const v = [...new Set(valsIn(k))];
+        if (!v.length) return true;
+        if (units.some(u => v.every(n => u.has(n)))) return true;
+        dropped.push(String(k).replace(/^- /, ''));
+        return false;
+      });
+    }
+    return dropped;
   }
 
   // ---------- 표 칸 부호 검사 ("±0.08" ↔ 원문 표 "+0.08") ----------
@@ -371,6 +433,6 @@
     return { text: lines.join('\n'), range: r, fixes };
   }
 
-  const api = { checkNumbers, fixText, fixLinesByMd, fixRatios, fixTableSigns, fixLineSigns, fixPageRange, pageRange, dropRatioLines, dropQualLines, qualsIn, ratiosIn, ratioInPaper, mdPairs, loadPages, splitUnit };
+  const api = { checkNumbers, fixText, fixLinesByMd, fixRatios, fixTableSigns, fixLineSigns, fixPageRange, pageRange, dropRatioLines, dropQualLines, qualsIn, checkSources, valsIn, ratiosIn, ratioInPaper, mdPairs, loadPages, splitUnit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);
