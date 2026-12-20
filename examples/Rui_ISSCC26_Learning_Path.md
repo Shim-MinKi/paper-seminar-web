@@ -1,66 +1,71 @@
 # A 1ppm/°C and ±0.066% 3σ Accuracy Bandgap Reference with Temperature-Adaptive PTAT Scaling – 학습 경로
-> 생성: Paper → Seminar 웹 v0.10 · 모델 gemini-3.8-flash · 2026-12-20 (AI 초안 · 숫자+단위 35개 원문 대조, 자동 수정 2개 · 표·그림 안의 값 6개와 그림 번호는 원문 확인)
-**저자:** Jiaqing Rui, Liangjian Lyu, Yuting Wan, Kexin Shan, Wenxian Gu, C.-J. Richard Shi, Xing Wu / **출판처:** IEEE International Solid-State Circuits Conference (ISSCC), Session 4.5, pp. 84-86 / **연도:** 2026 / **DOI:** 10.1109/ISSCC49663.2026.11409143
+> 생성: Paper → Seminar 웹 v0.10 · 모델 gemini-3.8-flash · 2026-12-20 (AI 초안 · 숫자+단위 39개 원문 대조, 자동 수정 3개 · 표·그림 안의 값 10개와 그림 번호는 원문 확인)
+**저자:** Jiaqing Rui, Liangjian Lyu, Yuting Wan, Kexin Shan, Wenxian Gu, C.-J. Richard Shi, Xing Wu / **출판처:** IEEE International Solid-State Circuits Conference (ISSCC), Session 4, pp. 84-86 / **연도:** 2026 / **DOI:** 10.1109/ISSCC49663.2026.11409143
 > 쪽 표기 (p.N)는 PDF 쪽 번호다.
 
 ## 1. 논문 한눈에
-- **문제:** 기존 BGR의 온도 보상 기법 중 piecewise compensation은 구간별 공정 변동 및 미스매치로 인한 오차를 없애려면 segment 단위 트리밍이 필요해 비용이 증가한다 (p.1). 곡률 보상(curvature compensation) 기법은 보상 항이 추가적인 offset을 발생시키며, MOSFET 비선형성을 이용할 경우 0 K에서 0이 아닌 문턱전압이 도입되고 캐리어 이동도의 곡률 특성이 특정 공정에 종속되어 다른 공정 적용이 제한된다 (p.1).
-- **핵심 아이디어:** BGR 코어에 존재하는 V_PTAT (V_T * ln(N))를 이용하여 0 K에서 0이 되는 특성을 통해 offset 오차를 유입시키지 않는 비선형 PTAT 전압을 생성한다 (p.1). 듀티 사이클 제어 저항(DCR)을 사용하여 온도에 선형적으로 비례하는 증폭 계수 alpha(T)를 구현함으로써 V_CTAT의 2차 곡률 성분을 공정 독립적으로 상쇄한다 (p.1).
-- **결과:** 0.18 μm CMOS 공정에서 0.068 mm2 면적으로 제작되었으며, 1.8 V 공급 전압에서 15 μA의 전류를 소비한다 (p.1). 1점 트리밍 후 평균 온도 계수 1.86 ppm/°C 및 3σ/μ 전압 정확도 ±0.042%를 달성하였고, 2점 트리밍 후 최적 온도 계수 0.51 ppm/°C, 평균 온도 계수 1.02 ppm/°C, 3σ/μ 전압 정확도 ±0.066%를 달성하였다 (p.1, p.3).
+- **문제:** 기존 BGR의 온도 보상 방식 중 piecewise 보상은 구간별 공정 변동과 부정합으로 인해 segment-by-segment trimming 비용이 증가하고, MOSFET 비선형성을 이용하는 curvature 보상은 0 °K에서 non-zero 문턱전압으로 인한 오프셋을 유발하며 이동도의 온도 특성이 공정 노드에 종속되는 한계가 있다 (p.1).
+- **핵심 아이디어:** BGR 코어 자체의 V_PTAT(V_T · ln(N))를 활용하여 duty-cycled resistor (DCR) 기반으로 온도 의존적 증폭 계수 α(T)를 형성함으로써, 0 °K 오프셋 유입 없이 V_CTAT의 비선형 곡률을 보상하는 비선형 PTAT 전압을 생성한다 (p.1).
+- **결과:** 0.18 μm CMOS에서 1.8 V 전원 하에 15 μA 소비전류 및 0.068 mm² 면적으로 구현되었으며, −40 ~ 125 °C 범위에서 최적 0.51 ppm/°C 온도 계수, single-point trimming 시 1.86 ppm/°C 및 ±0.042% (3σ/μ), two-point trimming 시 1.02 ppm/°C 및 ±0.066% (3σ/μ)의 평균 정확도를 달성하였다 (p.1, p.3).
 
 **핵심 기여**
-1. 0 K에서 오프셋을 유입하지 않는 온도 적응형 DCR 기반 비선형 PTAT 전압 scaling 및 곡률 보상 기법 제시 (p.1, p.2)
-2. 램프 신호와 k*V_PTAT의 비교를 통해 온도에 선형적인 듀티 사이클 신호 CLK_DCR을 생성하는 클록 발생기 구현 (p.1, p.2)
-3. 1차 선형 항(R_S)과 2차 곡률 항(R_R)을 독립적으로 캘리브레이션할 수 있는 2개의 RDAC 및 단일 파라미터 1점/2점 트리밍 기법 구현 (p.1, p.3)
+1. 0 °K에서 0 μV인 V_PTAT의 고유 특성을 이용하여 오프셋 오차를 원천 배제한 비선형 PTAT 스케일링 곡률 보상 기법 제안 (p.1)
+2. DCR의 스위칭 듀티비 D를 VPTAT 기반 ramp 비교기로 제어하여 선형 α(T) 및 2차 보상 전압을 독립 조절 가능하도록 구현 (p.1, p.2)
+3. 두 개의 RDAC(Code1, Code2) 사이의 상관관계를 이용해 단일 파라미터로 linear 항과 nonlinear 항을 보정하는 1-point 및 2-point 트리밍 방식 확립 (p.1, p.3)
 
 ## 2. 배경지식 — 이 논문을 읽기 전에
-
-### 2.1 BGR의 오차 요인 및 1차 캘리브레이션 한계 (Fig. 4.5.1(a))
-BGR 출력 특성은 기울기 오차인 PTAT 오차와 오프셋 및 곡률 오차를 포함하는 non-PTAT 오차로 나뉜다 (p.1). 고차 보상이 없는 BGR에서 non-PTAT 오차는 주로 에러 증폭기 오프셋과 전류 미러 미스매치에서 발생하며, chopping이나 auto-zeroing 및 저항 기반 전류 미러로 억제할 수 있다 (p.1). PTAT 오차만 남을 경우 칩 간 온도 드리프트 오차와 전압 오차 사이에 선형 상관관계가 형성되어 특정 온도에서 전압 오차를 보정하면 온도 드리프트도 줄일 수 있으나, 곡률 보상이 없으면 온도 드리프트가 대개 10 ppm/°C를 초과한다 (p.1).
+### 2.1 BGR의 오차 분류 및 상관관계 (Fig. 4.5.1(a))
+고차 보상이 없는 BGR 출력 특성은 기울기 오차인 PTAT 오차와, 오프셋 및 곡률 오차를 포함하는 non-PTAT 오차로 나뉜다 (p.1). non-PTAT 오차는 주로 에러 증폭기의 오프셋 전압과 전류 미러의 부정합에서 발생한다 (p.1). chopping이나 auto-zeroing 기법을 적용하고 MOSFET 전류 미러를 저항 기반 전류 미러로 대체하면 non-PTAT 오차를 억제할 수 있다 (p.1). 회로에 PTAT 오차만 남으면 칩 간 온도 드리프트 오차와 전압 오차 사이에 선형 상관관계가 형성되어 특정 온도에서 전압 오차를 보정하면 온도 드리프트 오차도 함께 감소한다 (p.1).
 **더 알아보기:**
-- G. Maderbacher et al., "A Digitally Assisted Single-Point-Calibration CMOS Bandgap Voltage Reference with a 3σ Inaccuracy of ±0.08% for Fuel-Gauge Applications," ISSCC, pp. 1-3, 2015. (논문 [6]) — PTAT 오차만을 남겨 1점 캘리브레이션으로 높은 정확도를 달성하는 원리를 확인할 수 있다.
+- G. Maderbacher et al., “A Digitally Assisted Single-Point-Calibration CMOS Bandgap Voltage Reference with a 3σ Inaccuracy of ±0.08% for Fuel-Gauge Applications,” ISSCC, pp. 1-3, 2015. (논문 [6]) — 단일 온도 보정을 통한 BGR 정확도 개선 원리를 확인할 수 있다.
 
-### 2.2 기존 온도 보상 기법의 단점 (Fig. 4.5.1(b), (c))
-기존 온도 보상 기법은 piecewise compensation과 curvature compensation으로 나뉜다 (p.1). Piecewise 방식은 각 보상 구간마다 공정 변동과 소자 미스매치에 의한 오차 성분이 생겨 구간별 트리밍 비용이 크게 증가한다 (p.1). Curvature compensation 방식은 MOSFET 등의 비선형성을 이용할 때 0 K에서 0이 아닌 문턱전압이 도입되어 오프셋이 발생하고, 캐리어 이동도의 온도 특성이 공정 노드에 종속된다 (p.1).
+### 2.2 Piecewise 및 전통적 Curvature 보상의 한계 (Fig. 4.5.1(b), (c))
+Piecewise 온도 보상 구조는 각 보상 구간마다 공정 변동과 소자 부정합으로 인해 오차 성분이 발생하며, 이를 없애기 위해서는 세그먼트별 trimming이 필요하여 비용이 크게 상승한다 (p.1). MOSFET 비선형성을 이용한 전통적 curvature 보상은 0 °K에서 0이 아닌 문턱전압으로 인해 회로에 추가적인 오프셋이 발생한다 (p.1). 또한 캐리어 이동도의 온도 곡률 특성이 특정 공정 노드에 국한되어 첨단 공정 적용에 제약이 따른다 (p.1).
 **더 알아보기:**
-- K. Chen et al., "A 1.16-V 5.8-to-13.5-ppm/°C Curvature-Compensated CMOS Bandgap Reference Circuit with a Shared Offset-Cancellation Method for Internal Amplifiers," IEEE JSSC, vol. 56, no. 1, pp. 267-276, Jan. 2021. (논문 [5]) — 증폭기 오프셋 상쇄를 적용한 구간별/곡률 보상 BGR 회로 구조를 다룬다.
+- K. Chen et al., “A 1.16-V 5.8-to-13.5-ppm/°C Curvature-Compensated CMOS Bandgap Reference Circuit with a Shared Offset-Cancellation Method for Internal Amplifiers,” IEEE JSSC, vol. 56, no. 1, pp. 267-276, Jan. 2021. (논문 [5]) — piecewise 및 증폭기 오프셋 억제 BGR 구조의 특성을 확인할 수 있다.
+
+### 2.3 저항 온도계수를 이용한 곡률 보상의 문제점 (Fig. 4.5.1(d))
+전통적 BGR 출력은 V_BG = V_CTAT + α · V_PTAT 로 합성되며, V_CTAT의 온도에 대한 테일러 전개는 V_CTAT = V_Eg0 − A · T² − B · T 로 근사화할 수 있다 (p.1). 비선형 항을 상쇄하기 위해 서로 다른 온도 계수를 갖는 확산 저항(diffused resistor)을 조합하는 방식이 제안된 바 있다 (p.1). 그러나 확산 저항은 정밀도가 낮고 부정합이 크며, 널리 사용되는 폴리실리콘 저항과의 정합이 어렵다 (p.1).
+**더 알아보기:**
+- K. Leung et al., “A 2-V 23-μA 5.3-ppm/°C curvature-compensated CMOS bandgap voltage reference,” IEEE JSSC, vol. 38, no. 3, pp. 561-564, March 2003. (논문 [7]) — 서로 다른 온도계수 저항을 이용한 BGR 곡률 보상 원리를 다룬다.
 
 ## 3. 논문의 핵심 개념 — 논문 흐름 순서대로
+### 3.1 V_PTAT 기반 무오프셋 비선형 전압 생성 원리 (Fig. 4.5.1(d))
+BGR 코어 내부의 V_PTAT(V_T · ln(N))는 0 °K에서 0 μV가 되므로 오프셋 오차를 유발하지 않는다 (p.1). 본 논문은 온도에 따라 선형적으로 변하는 증폭 계수 α(T)를 도입하여 α(T) · V_PTAT = A · T² + B · T 형태의 비선형 PTAT 전압을 합성한다 (p.1). 각 차수 계수를 유연하게 조절함으로써 V_CTAT의 곡률을 보상하고 최종 출력을 V_BG = V_Eg0로 안정화한다 (p.1).
 
-### 3.1 V_CTAT 테일러 전개와 비선형 PTAT 전압 모델링 (Fig. 4.5.1(d))
-V_CTAT의 비선형 성분을 온도에 대해 테일러 전개하여 V_CTAT = V_Eg0 - A*T^2 - B*T의 2차 함수 형태로 근사한다 (p.1). 여기서 V_Eg0는 0 K에서의 반도체 밴드갭 전압이고 A와 B는 공정 파라미터 계수다 (p.1). 선형 V_PTAT에 선형 증폭 계수 alpha(T)를 곱해 alpha(T)*V_PTAT = A*T^2 + B*T 형태의 비선형 PTAT 전압을 구성하면 V_CTAT의 2차 곡률 성분을 보상하여 출력을 V_BG = V_Eg0로 유지할 수 있다 (p.1).
+### 3.2 Duty-Cycled Resistor (DCR) 제어 원리 (Fig. 4.5.2(a))
+확산 저항 대신 duty-cycled resistor (DCR) Rx를 사용하여 곡률 보상에 필요한 온도 계수를 생성한다 (p.1). Rx는 듀티비 D를 갖는 클럭 CLK_DCR로 제어되며, 스위칭 듀티비 D를 조절함에 따라 등가 저항이 R_1 / (2 − D)로 설정되어 증폭 계수 α가 온도에 대해 선형적인 관계를 갖도록 만든다 (p.1). DCR 등가 저항 식과 증폭 계수 α(T) 식은 Fig. 4.5.2(a)의 식에 나타나 있다 (p.2).
 
-### 3.2 듀티 사이클 제어 저항(DCR) 기반 alpha(T) 구현 (Fig. 4.5.2(a), (c))
-확산 저항 대신 폴리실리콘 저항 매칭에 적합하도록 듀티 사이클 D로 스위칭되는 DCR(R_X)을 사용한다 (p.1). 저항 R_X의 등가 저항은 R_1 / (2 - D)로 표현된다 (p.1). 이로써 증폭 계수 alpha가 온도에 대해 선형적인 관계를 갖게 된다 (p.1). Fig. 4.5.2(c)의 식에서 R_S는 V_PTAT의 1차 항을 조절하는 노브가 되고, R_R은 V_PTAT의 2차 항을 조절하는 노브가 된다 (p.1).
+### 3.3 CLK_DCR 생성기 및 독립 튜닝 노브 (Fig. 4.5.2(b), (c))
+CLK_DCR 발생 회로는 V_BG를 이용하여 램프 신호 V_RAMP를 생성한 뒤, 이를 k배 된 V_PTAT (V_PTAT,CMP)와 비교하여 듀티비 신호 CLK_DCR를 출력한다 (p.1, p.2). 이 구조에서 유도된 비선형 PTAT 전압 α(T) · V_PTAT의 수식(Fig. 4.5.2(c)의 식)에 따르면, R_S는 V_PTAT의 1차 항을 조절하는 노브가 되고 R_R은 V_PTAT의 2차 항을 조절하는 노브 역할을 수행한다 (p.1, p.2).
 
-### 3.3 DCR 클록 생성기 회로 (Fig. 4.5.2(b), (c))
-CLK_DCR 클록 생성기는 V_BG를 이용하여 램프 전압 V_RAMP를 생성한 뒤, 이를 k 배의 V_PTAT 전압인 V_PTAT,CMP와 비교한다 (p.1). 비교기 출력이 듀티 사이클 신호 CLK_DCR이 된다 (p.1). 이를 통해 듀티 사이클 D(T)가 온도에 비례하도록 형성된다 (p.1, p.2).
+### 3.4 BGR 코어 회로 및 저항 DAC (RDAC) 캘리브레이션 (Fig. 4.5.3(a), (b))
+전류 미러와 증폭기로 인한 non-PTAT 오차를 최소화하기 위해 저항 기반 전류 미러와 chopping 증폭기를 적용한다 (p.1). 모든 바이어스 전류와 전압은 PSR을 개선하기 위해 음궤환 루프를 포함하는 β multiplier 회로로 생성한다 (p.1). 공정 변동에 대응하여 선형 항과 비선형 항을 각각 캘리브레이션하기 위해 두 개의 N-bit RDAC(R_S 및 R_R)를 집적한다 (p.1, p.3). 시뮬레이션 결과 Code1과 Code2 간의 상관관계가 검증되어 하나의 코드로 다른 코드를 도출할 수 있음을 확인하였다 (p.1, p.3).
 
-### 3.4 BGR 코어 및 비선형 오차 억제 구조 (Fig. 4.5.3(a))
-전류 미러와 증폭기로 인한 non-PTAT 오차를 억제하기 위해 저항 기반 전류 미러와 chopping 증폭기를 적용한다 (p.1). 모든 바이어스 전류와 전압은 PSR 특성을 높이기 위해 음궤환 루프를 갖는 beta multiplier 회로로 생성된다 (p.1). 공정 변동에 의한 비정확성을 보정하기 위해 V_BG의 선형 항과 비선형 항을 각각 캘리브레이션하는 2개의 저항 DAC(RDAC)를 내장한다 (p.1).
-
-### 3.5 2차원 트리밍 코드 상관관계 및 단일 파라미터 트리밍 (Fig. 4.5.3(b), Fig. 4.5.5(b))
-선형 항 트리밍 코드(code1, R_S)와 2차 항 트리밍 코드(code2, R_R)의 관계를 시뮬레이션으로 분석하면 상호 유도가 가능하다 (p.1). 각 칩 샘플의 최적 트리밍 코드 간 선형 피팅 관계를 기반으로 하나의 파라미터만으로 트리밍을 수행할 수 있다 (p.1).
+### 3.5 1-Point 및 2-Point 트리밍 기법 (Fig. 4.5.5(a)-(d))
+설계된 칩은 상온(20 °C)에서의 single-temperature-point 트리밍과 0 °C 및 80 °C에서의 two-temperature-point 트리밍 모드를 지원한다 (p.1). 10개 테스트 칩의 최적 트리밍 코드를 선형 피팅하여 단일 파라미터 기반 트리밍을 수행한다 (p.1, p.3). two-point 트리밍 결과 칩들의 평균 온도 드리프트는 1.02 ppm/°C, 평균 출력 전압 오차(3σ/μ)는 ±0.066%를 나타내었으며, 20 °C 단일 포인트 트리밍 결과 평균 온도 드리프트는 1.86 ppm/°C, 평균 출력 전압 오차(3σ/μ)는 ±0.042%를 나타내었다 (p.1, p.3).
 
 ## 4. 측정 결과
-- **제작·측정 조건:** 0.18 μm CMOS 공정으로 제작되었으며, 칩 면적은 0.068 mm2이다 (p.1). 공급 전압 1.8 V에서 소비 전류는 15 μA이다 (p.1). 측정 온도 범위는 -40 °C ~ 125 °C이고, 공급 전압 동작 범위는 1.5 V ~ 3.3 V이다 (p.1). 총 10개 테스트 칩에 대해 평가가 수행되었다 (p.1, p.3).
+- **제작·측정 조건:** 0.18 μm CMOS 공정, 코어 면적 0.068 mm², 전원 전압 1.5 ~ 3.3 V (측정 공칭 1.8 V), 소비전류 15 μA (@ 1.8 V_DD), 측정 온도 범위 −40 ~ 125 °C, 테스트 칩 10개 (p.1, p.3).
 - **핵심 성능 표:**
-
 | 항목 | 값 (전후 비교는 A → B) | 근거 (Fig./쪽) |
 | :--- | :--- | :--- |
-| 최적 온도 계수 (TC) | 13.19 ppm/°C (보상 전) → 0.51 ppm/°C (보상 후) | Fig. 4.5.4(a) (p.3) |
-| 1점 트리밍 시 평균 TC | 1.86 ppm/°C | Fig. 4.5.5(d) (p.1, p.3) |
-| 1점 트리밍 시 출력 오차 (3σ/μ) | ±0.042% | Fig. 4.5.5(d) (p.1, p.3) |
-| 2점 트리밍 시 평균 TC | 1.02 ppm/°C | Fig. 4.5.5(c) (p.1, p.3) |
-| 2점 트리밍 시 출력 오차 (3σ/μ) | ±0.066% | Fig. 4.5.5(c) (p.1, p.3) |
-| 적분 잡음 (0.1 Hz ~ 1 kHz) | 44 μVrms | Fig. 4.5.4(b) (p.1, p.3) |
-| PSR (10 Hz) | 약 −85 dB | Fig. 4.5.4(c) (p.1, p.3) |
-| PSR (1 kHz) | 약 −63 dB | Fig. 4.5.4(c) (p.1, p.3) |
-| 라인 레귤레이션 (1.5 V ~ 3.3 V) | 41.95 ppm/V (0.0042 %/V) | Fig. 4.5.4(d), Fig. 4.5.6 (p.1, p.3) |
+| 최적 온도 계수 (TC) | 13.19 ppm/°C (w/o DCR) → 0.51 ppm/°C (w/ DCR) | Fig. 4.5.4(a) (p.1, p.3) |
+| Two-point 트리밍 평균 TC (0 °C, 80 °C) | 1.02 ppm/°C (0.61 ~ 1.28 ppm/°C) | Fig. 4.5.5(c), Fig. 4.5.6 (p.1, p.3) |
+| Two-point 트리밍 전압 오차 (3σ/μ) | ±0.066% | Fig. 4.5.5(c), Fig. 4.5.6 (p.1, p.3) |
+| Single-point 트리밍 평균 TC (20 °C) | 1.86 ppm/°C (0.61 ~ 2.8 ppm/°C) | Fig. 4.5.5(d), Fig. 4.5.6 (p.1, p.3) |
+| Single-point 트리밍 전압 오차 (3σ/μ) | ±0.042% | Fig. 4.5.5(d), Fig. 4.5.6 (p.1, p.3) |
+| Line Regulation (1.5 ~ 3.3 V) | 41.95 ppm/V (0.0042 %/V) | Fig. 4.5.4(d), Fig. 4.5.6 (p.1, p.3) |
+| PSR (@ 10 Hz) | −85 dB | Fig. 4.5.4(c), Fig. 4.5.6 (p.1, p.3) |
+| PSR (@ 1 kHz) | −63 dB | Fig. 4.5.4(c) (p.1, p.3) |
+| 적분 잡음 (0.1 Hz ~ 1 kHz) | 44 μV_rms | Fig. 4.5.4(b), Fig. 4.5.6 (p.1, p.3) |
+| 출력 기준 전압 (V_BG) | 1.221 V | Fig. 4.5.6 (p.3) |
+| 전류 소모 세부 내역 | BGR Core: 8 μA, Compa.: 4 μA, V_RAMP Gen.: 2 μA, Bias Gen.: 1 μA | Fig. 4.5.7(b) (p.3) |
 
-- **반례 측정과 해석:** 곡률 보상이 없는 모드와 있는 모드를 -40 °C ~ 125 °C 범위에서 비교 측정한 결과, 보상이 없을 때 최적 TC는 13.19 ppm/°C였고 곡률 보상 적용 후 0.51 ppm/°C로 측정되어 온도 안정성이 25배 향상되었다 (p.1, p.3).
-- **측정 조건 특이사항:** 두 가지 트리밍 모드가 지원된다: 상온(20 °C)에서의 단일 온도점 트리밍과, 0 °C 및 80 °C에서의 2개 온도점 트리밍이다 (p.1).
+- **반례 측정과 해석:** DCR 보상 기능을 적용하지 않았을 때 V_BG의 최적 TC는 13.19 ppm/°C였으나, 제안된 곡률 보상 방식을 적용했을 때 0.51 ppm/°C로 측정되어 온도 안정성이 25-fold 개선되었다 (p.1, p.3).
+- **측정 조건 특이사항:** Line Regulation은 1.5 V에서 3.3 V 전원 전압 범위에서 측정되었으며 41.95 ppm/V를 기록하였다 (p.1, p.3).
 - **비교표:**
+(Fig. 4.5.6 원문 그대로 인용)
 
 | Parameter | This work | JSSC '25 [1] | JSSC '24 [2] | TCAS-I '22 [3] | JSSC '21 [4] | JSSC '21 [5] | ISSCC '15 [6] |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -68,33 +73,39 @@ CLK_DCR 클록 생성기는 V_BG를 이용하여 램프 전압 V_RAMP를 생성�
 | Supply Voltage (V) | 1.5 ~ 3.3 | > 0.9 | 1.2 ~ 2.5 | 3.2 ~ 3.7 | 1.8±10% | 1.3 ~ 3.3 | 1.5±10% |
 | Total Current (μA) | 15 | 49.5 | 0.81 | 409 | 17 | 120 | 10.5 |
 | Compensation | curvature | / | / | curvature | curvature | piecewise | / |
-| Temp. Range (°C) | -40 ~ 125 | -10 ~ 110 | -40 ~ 125 | -25 ~ 125 | -40 ~ 125 | -40 ~ 150 | -40 ~ 120 |
-| TC (ppm/°C) | 0.51 (best)<br>0.61 - 1.28 (2pt)<br>0.61 - 2.8 (1pt) | 9 - 45 | 18.6 - 28.8 | 0.611ᴬ<br>0.7 - 1.557ᴮ | 3.2 - 5.5 | 2.3 ~ 6.3ᴬ<br>5.78 - 13.5ᴮ | 7 |
+| Temp. Range (°C) | −40 ~ 125 | −10 ~ 110 | −40 ~ 125 | −25 ~ 125 | −40 ~ 125 | −40 ~ 150 | −40 ~ 120 |
+| TC (ppm/°C) | 0.51 (best)<br>0.61 ~ 1.28 (2pt)<br>0.61 ~ 2.8 (1pt) | 9 ~ 45 | 18.6 ~ 28.8 | 0.611ᴬ<br>0.7 ~ 1.557ᴮ | 3.2 ~ 5.5 | 2.3 ~ 6.3ᴬ<br>5.78 ~ 13.5ᴮ | 7 |
 | Output Voltage (V) | 1.221 | 0.45 | 1.001 | 2.14 | 1.1419 | 1.16 | 1.215 |
-| 3σ Inaccuracy (%) | ±0.066 (2pt)<br>±0.042 (1pt) | ±1.1 | ±0.04ᴬ<br>±0.36ᴮ | / | +0.02, -0.12 | 1.62 | +0.08 |
+| 3σ Inaccuracy (%) | ±0.066 (2pt)<br>±0.042 (1pt) | ±1.1 | ±0.04ᴬ<br>±0.36ᴮ | / | +0.02, −0.12 | 1.62 | +0.08 |
 | Line Regulation (%/V) | 0.0042 | / | 0.13 | 0.0146 | / | 0.03 | / |
-| PSR (dB) | -85@10Hz | -40@DC | -58@10Hz | -63.4@10Hz<br>-56.5@1kHz | -76@DC | -82@10Hz | / |
-| Noise @BW | 44 μV<br>@0.1-1kHz | / | 457 μV<br>@0.1-10 Hz | 15 μV<br>@1-1kHz | 56 μV<br>@1-1kHz | 175.5 μV<br>@0.1-10 Hz | / |
+| PSR (dB) | −85@10Hz | −40@DC | −58@10Hz | −63.4@10Hz<br>−56.5@1kHz | −76@DC | −82@10Hz | / |
+| Noise @BW | 44 μV<br>@0.1–1kHz | / | 457 μV<br>@0.1–10 Hz | 15 μV<br>@1–1kHz | 56 μV<br>@1–1kHz | 175.5 μV<br>@0.1–10 Hz | / |
 | Trim parameters & points | 1-parameter<br>2-pt trim | 2-parameter<br>2-pt trim | 1-parameter<br>2-pt trim | 3-parameter<br>2-pt trim | 1-parameter<br>1-pt trim | / | 1-parameter<br>1-pt trim |
-| Area (mm2) | 0.068 | 0.006 | 0.04 | 0.256 | 0.38 | 0.08 | 0.034 |
+| Area (mm²) | 0.068 | 0.006 | 0.04 | 0.256 | 0.38 | 0.08 | 0.034 |
 
-ᴬ simulation result, ᴮ measurement result. (p.3)
+ᴬ simulation result, ᴮ measurement result.
 
 ## 5. Figure·수식 색인 (슬라이드 목록)
-
 | Figure | 캡션 제목 (원문) | 쪽 | md 항목 | 발표 섹션 | 함께 쓸 식 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| — | (Problem Statement) | p.1 | 1, 2.1, 2.2 | Motivation | — |
-| Figure 4.5.1 | Errors in BGR (a), drawbacks of previous compensation methods (b, c), and the proposed BGR (d). | p.2 | 2.1, 2.2, 3.1 | Motivation / Key Concept | Fig. 4.5.1(c),(d) 수식 |
-| Figure 4.5.2 | Schematics of the proposed BGR core (a), CLKDCR generator (b), VRAMP generator and comparator (c). | p.2 | 3.2, 3.3 | Key Concept / Implementation | Fig. 4.5.2(a),(c) 수식 |
-| Figure 4.5.3 | Schematics of the proposed BGR (a), RDAC and the simulated relationship between trimming codes (b). | p.3 | 3.4, 3.5 | Implementation | Fig. 4.5.3(b) 수식 |
+| — | (Problem Statement) | p.1 | 1, 2.1, 2.2 | Motivation | V_CTAT = V_Eg0 − A·T² − B·T |
+| Figure 4.5.1 | Errors in BGR (a), drawbacks of previous compensation methods (b, c), and the proposed BGR (d). | p.2 | 2.1, 2.2, 2.3, 3.1 | Motivation | Fig. 4.5.1(c), (d)의 식 |
+| Figure 4.5.2 | Schematics of the proposed BGR core (a), CLK_DCR generator (b), V_RAMP generator and comparator (c). | p.2 | 3.2, 3.3 | Key Concept | Fig. 4.5.2(a), (c)의 식 |
+| Figure 4.5.3 | Schematics of the proposed BGR (a), RDAC and the simulated relationship between trimming codes (b). | p.3 | 3.4 | Implementation | Fig. 4.5.3(b)의 식 |
 | Figure 4.5.4 | Measured temperature drift comparison (a), noise (b), PSR (c), and LR (d) of the proposed BGR. | p.3 | 4 | Results | — |
-| Figure 4.5.5 | Measured VBG of 10 chips (a), relationship of trimming codes (b), and histograms of VBG (c, d). | p.3 | 3.5, 4 | Results | — |
+| Figure 4.5.5 | Measured V_BG of 10 chips (a), relationship of trimming codes (b), and histograms of V_BG (c, d). | p.3 | 3.5, 4 | Results | — |
 | Figure 4.5.6 | Performance summary and comparison with state-of-the-art bandgap references. | p.3 | 4 | Results | — |
 | Figure 4.5.7 | Die micrograph (a), current consumption breakdown (b), and performance comparison (c). | p.3 | 4 | Results | — |
 
 **수식 목록:**
-- 논문 본문에는 번호가 부여된 독립된 수식이 없으며, 모든 주요 수식은 본문 텍스트 내 인라인 형태(p.1) 또는 그림 내부(Fig. 4.5.1, Fig. 4.5.2, Fig. 4.5.3)에 번호 없이 표기되어 있다 (p.1, p.2, p.3).
+| 식 | 쪽 | 무엇을 나타내는지 한 줄 |
+| :--- | :--- | :--- |
+| V_BG = V_CTAT + α · V_PTAT | p.1 | 전통적 BGR의 CTAT 및 PTAT 합성 출력 전압 기본 관계식 |
+| V_CTAT = V_Eg0 − A·T² − B·T | p.1 | 온도에 대한 V_CTAT의 2차 테일러 근사 전개식 |
+| α(T) · V_PTAT = A·T² + B·T | p.1 | V_CTAT 곡률을 완벽히 상쇄하기 위한 비선형 PTAT 전압 수식 |
+| Fig. 4.5.2(a)의 식 | p.2 | DCR 등가 저항 R_x,eq = R_1 / (2 − D) 및 이로 인한 증폭 계수 α(T)의 관계식 |
+| Fig. 4.5.2(c)의 식 | p.2 | V_RAMP 생성 시간 및 듀티비 D(T), 그리고 R_S 및 R_R로 분리 표현된 α(T)·V_PTAT의 1차 및 2차 항 유도식 |
+| Fig. 4.5.3(b)의 식 | p.3 | RDAC trimming code1(R_S) 변화량과 code2(R_R) 변화량 간의 상관관계식 |
 
 ## 6. 참고문헌 (논문 reference list 원문)
 [1] Y. Li et al., “Compact PNP BJT-Based Temperature Sensor and Sub-1-V Bandgap Reference for SoC Applications in 4-nm FinFET,” IEEE JSSC, vol. 60, no. 8, pp. 2842-2853, Aug. 2025. http://doi.org/10.1109/JSSC.2024.3524245
