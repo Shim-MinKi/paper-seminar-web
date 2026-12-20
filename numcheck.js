@@ -241,6 +241,24 @@
     return { lines: kept, dropped };
   }
 
+  // ---------- 정성적 크기 표현 검사 ("sub-ppm/°C average drift", "Sub-1 ppm/°C") ----------
+  // 숫자 검사로는 잡히지 않는 "sub-(숫자)(단위)" 표현은 원문 본문(참고문헌 목록 제외)이나 md 본문에 같은 표현이 있을 때만 둔다.
+  // Rui 논문은 참고문헌 제목에만 "Sub-1 ppm/°C"가 있어, 이걸 근거로 쓰면 평균 1.02 ppm/°C인 결과를 1 미만처럼 말하게 된다.
+  const QUAL = /\bsub-?\s?(\d+(?:\.\d+)?\s?)?(ppm|ppb|dB|%|°C|[pnμum]?(?:V|A|W|Ω|s|Hz))(?![A-Za-z])/gi;
+  const qualKey = m => m.replace(/\s+/g, '').replace(/^sub-?/i, 'sub-').toLowerCase();
+  function qualsIn(s) { return [...String(s).matchAll(QUAL)].map(m => m[0]); }
+  function dropQualLines(lines, pages, md) {
+    const body = noRefs(pages).join(' ') + ' ' + (md ? splitBody(md)[0].split('\n').filter(l => !isCitation(l)).join(' ') : '');
+    const have = new Set(qualsIn(body).map(qualKey));
+    const dropped = [];
+    const kept = lines.filter(l => {
+      const bad = qualsIn(l).filter(q => !have.has(qualKey(q)));
+      if (bad.length) { dropped.push(l.replace(/^- /, '')); return false; }
+      return true;
+    });
+    return { lines: kept, dropped };
+  }
+
   // ---------- 표 칸 부호 검사 ("±0.08" ↔ 원문 표 "+0.08") ----------
   // 원문 표가 그림이어도 IEEE PDF에는 글자층(OCR)이 있는 경우가 많다. 참고문헌 목록은 빼고(제목에 같은 숫자가 다른 부호로
   // 나올 수 있다) 찾는다. 잘못 고치지 않도록: 부호가 붙은 칸 값만, 원문에 같은 숫자가 부호와 함께 한 가지 부호로만
@@ -353,6 +371,6 @@
     return { text: lines.join('\n'), range: r, fixes };
   }
 
-  const api = { checkNumbers, fixText, fixLinesByMd, fixRatios, fixTableSigns, fixLineSigns, fixPageRange, pageRange, dropRatioLines, ratiosIn, ratioInPaper, mdPairs, loadPages, splitUnit };
+  const api = { checkNumbers, fixText, fixLinesByMd, fixRatios, fixTableSigns, fixLineSigns, fixPageRange, pageRange, dropRatioLines, dropQualLines, qualsIn, ratiosIn, ratioInPaper, mdPairs, loadPages, splitUnit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);
