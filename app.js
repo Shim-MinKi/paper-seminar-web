@@ -124,13 +124,15 @@
           const sg = window.fixLineSigns(pptFix.lines, mdFix.pages, md);   // 부호 붙은 값은 원문 부호와도 맞춘다
           pptFix.lines = sg.lines;
           pptFix.fixes.push(...sg.fixes.map(f => ({ from: f.from, to: f.to, note: '원문·md 표 부호로', pages: [] })));
-          pptFix.ratioDropped = [];
+          pptFix.ratioDropped = []; pptFix.qualDropped = [];
           let i = 0;
           for (const x of s.slides) {
             x.title = pptFix.lines[i++];
             x.keywords = (x.keywords || []).map(() => pptFix.lines[i++]);
             const d = window.dropRatioLines(x.keywords, mdFix.pages);     // 원문에 없는 배율 표현이 든 키워드 줄은 뺀다
             x.keywords = d.lines; pptFix.ratioDropped.push(...d.dropped);
+            const q = window.dropQualLines(x.keywords, mdFix.pages, md);   // 원문·md에 없는 "sub-…" 크기 표현이 든 줄도 뺀다
+            x.keywords = q.lines; pptFix.qualDropped.push(...q.dropped);
           }
         } catch (e) { console.warn(e); pptFix = null; }
       }
@@ -189,6 +191,7 @@
     if (mdFix.pp) fixes.push(...mdFix.pp.fixes.map(f => ({ where: 'md', from: f.from, to: f.to + ' (PDF 쪽 번호·쪽수)', pages: [] })));
     if (mdFix.table) fixes.push(...mdFix.table.fixes.map(f => ({ where: 'md', from: f.from, to: f.to + ' (부호)', pages: [] })));
     if (mdFix.ratio) fixes.push(...mdFix.ratio.removed.map(t => ({ where: 'md', from: t, to: '(지움 — 원문에 없는 배율 표현)', pages: [] })));
+    if (pptFix && pptFix.qualDropped) fixes.push(...pptFix.qualDropped.map(t => ({ where: 'PPT', from: t, to: '(키워드 줄 뺌 — 원문에 없는 크기 표현)', pages: [] })));
     if (pptFix && pptFix.ratioDropped) fixes.push(...pptFix.ratioDropped.map(t => ({ where: 'PPT', from: t, to: '(키워드 줄 뺌 — 원문에 없는 배율 표현)', pages: [] })));
     const nm = mdFix.fixes.length + ((mdFix.ratio && mdFix.ratio.removed.length) || 0) + ((mdFix.table && mdFix.table.fixes.length) || 0) + ((mdFix.pp && mdFix.pp.fixes.length) || 0), np = pptFix ? pptFix.fixes.length + (pptFix.ratioDropped || []).length : 0;
     $('check-sum').innerHTML = (left.length
