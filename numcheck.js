@@ -253,24 +253,6 @@
     return { lines: kept, dropped };
   }
 
-  // ---------- 정성적 크기 표현 검사 ("sub-ppm/°C average drift", "Sub-1 ppm/°C") ----------
-  // 숫자 검사로는 잡히지 않는 "sub-(숫자)(단위)" 표현은 원문 본문(참고문헌 목록 제외)이나 md 본문에 같은 표현이 있을 때만 둔다.
-  // Rui 논문은 참고문헌 제목에만 "Sub-1 ppm/°C"가 있어, 이걸 근거로 쓰면 평균 1.02 ppm/°C인 결과를 1 미만처럼 말하게 된다.
-  const QUAL = /\bsub-?\s?(\d+(?:\.\d+)?\s?)?(ppm|ppb|dB|%|°C|[pnμum]?(?:V|A|W|Ω|s|Hz))(?![A-Za-z])/gi;
-  const qualKey = m => m.replace(/\s+/g, '').replace(/^sub-?/i, 'sub-').toLowerCase();
-  function qualsIn(s) { return [...String(s).matchAll(QUAL)].map(m => m[0]); }
-  function dropQualLines(lines, pages, md) {
-    const body = noRefs(pages).join(' ') + ' ' + (md ? splitBody(md)[0].split('\n').filter(l => !isCitation(l)).join(' ') : '');
-    const have = new Set(qualsIn(body).map(qualKey));
-    const dropped = [];
-    const kept = lines.filter(l => {
-      const bad = qualsIn(l).filter(q => !have.has(qualKey(q)));
-      if (bad.length) { dropped.push(l.replace(/^- /, '')); return false; }
-      return true;
-    });
-    return { lines: kept, dropped };
-  }
-
   // ---------- 키워드 근거 확인 (논문과 무관한 일반 규칙) ----------
   // 키워드에 든 값(숫자+단위)은 모두 md의 한 문장, 표의 한 줄, 또는 표의 한 열 안에 함께 있어야 한다.
   // 서로 다른 문장·칸의 값을 한 줄로 묶은 키워드, 근거로 인정하지 않는 곳(참고문헌·추천 문헌 줄)에서 가져온 값이 든 줄은 뺀다.
@@ -433,6 +415,6 @@
     return { text: lines.join('\n'), range: r, fixes };
   }
 
-  const api = { checkNumbers, fixText, fixLinesByMd, fixRatios, fixTableSigns, fixLineSigns, fixPageRange, pageRange, dropRatioLines, dropQualLines, qualsIn, checkSources, valsIn, ratiosIn, ratioInPaper, mdPairs, loadPages, splitUnit };
+  const api = { checkNumbers, fixText, fixLinesByMd, fixRatios, fixTableSigns, fixLineSigns, fixPageRange, pageRange, dropRatioLines, checkSources, valsIn, ratiosIn, ratioInPaper, mdPairs, loadPages, splitUnit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -111,7 +111,11 @@
               e => { console.warn(e); step('refs', 'fail'); });
       // 2단계: 고친 md만 보고 슬라이드 계획 (논문 PDF는 보내지 않는다)
       let s;
-      try { s = await post('/api/slides', { md, model }); }
+      // 슬라이드 AI에는 참고문헌 목록과 "더 알아보기" 추천 문헌을 빼고 보낸다. 슬라이드는 이 논문 본문만 쓰므로,
+      // 다른 논문 제목의 표현이 이 논문의 결과처럼 섞여 들어갈 길을 처음부터 막는다.
+      const mdSlides = md.split(/\n#+\s*(?:\d+\.\s*)?(?:참고\s*문헌|References)(?=[\s(]|$)/i)[0]
+        .replace(/\*\*더 알아보기:?\*\*:?[^\n]*\n(?:[ \t]*[-*][^\n]*\n?)*/g, '');
+      try { s = await post('/api/slides', { md: mdSlides, model }); }
       catch (e) { await refJob; showCheck(mdFix, null); showRefs(refs); $('dl-ppt').disabled = true; $('result').hidden = false; throw new Error('md는 완성됐어요 (아래에서 내려받을 수 있어요). 슬라이드 단계에서 문제가 생겼어요: ' + e.message); }
       step('slides', 'ok'); step('ppt', 'now');
       // 슬라이드 제목·키워드의 숫자는 고친 md와 대조해 md 값으로 맞춘다 (슬라이드는 md만 보고 만들므로 기준은 md).
@@ -124,15 +128,13 @@
           const sg = window.fixLineSigns(pptFix.lines, mdFix.pages, md);   // 부호 붙은 값은 원문 부호와도 맞춘다
           pptFix.lines = sg.lines;
           pptFix.fixes.push(...sg.fixes.map(f => ({ from: f.from, to: f.to, note: '원문·md 표 부호로', pages: [] })));
-          pptFix.ratioDropped = []; pptFix.qualDropped = [];
+          pptFix.ratioDropped = [];
           let i = 0;
           for (const x of s.slides) {
             x.title = pptFix.lines[i++];
             x.keywords = (x.keywords || []).map(() => pptFix.lines[i++]);
             const d = window.dropRatioLines(x.keywords, mdFix.pages);     // 원문에 없는 배율 표현이 든 키워드 줄은 뺀다
             x.keywords = d.lines; pptFix.ratioDropped.push(...d.dropped);
-            const q = window.dropQualLines(x.keywords, mdFix.pages, md);   // 원문·md에 없는 "sub-…" 크기 표현이 든 줄도 뺀다
-            x.keywords = q.lines; pptFix.qualDropped.push(...q.dropped);
           }
           // 마지막으로, 키워드의 값(숫자+단위)이 md의 한 문장·표 한 줄·표 한 열 안에 함께 있는지 본다. 없으면 그 줄을 뺀다.
           pptFix.srcDropped = window.checkSources(s.slides, md);
@@ -194,7 +196,6 @@
     if (mdFix.table) fixes.push(...mdFix.table.fixes.map(f => ({ where: 'md', from: f.from, to: f.to + ' (부호)', pages: [] })));
     if (mdFix.ratio) fixes.push(...mdFix.ratio.removed.map(t => ({ where: 'md', from: t, to: '(지움 — 원문에 없는 배율 표현)', pages: [] })));
     if (pptFix && pptFix.srcDropped) fixes.push(...pptFix.srcDropped.map(t => ({ where: 'PPT', from: t, to: '(키워드 줄 뺌 — md의 한 문장·표의 한 줄이나 한 열에서 이 값들을 함께 찾지 못함)', pages: [] })));
-    if (pptFix && pptFix.qualDropped) fixes.push(...pptFix.qualDropped.map(t => ({ where: 'PPT', from: t, to: '(키워드 줄 뺌 — 원문에 없는 크기 표현)', pages: [] })));
     if (pptFix && pptFix.ratioDropped) fixes.push(...pptFix.ratioDropped.map(t => ({ where: 'PPT', from: t, to: '(키워드 줄 뺌 — 원문에 없는 배율 표현)', pages: [] })));
     const nm = mdFix.fixes.length + ((mdFix.ratio && mdFix.ratio.removed.length) || 0) + ((mdFix.table && mdFix.table.fixes.length) || 0) + ((mdFix.pp && mdFix.pp.fixes.length) || 0), np = pptFix ? pptFix.fixes.length + (pptFix.ratioDropped || []).length : 0;
     $('check-sum').innerHTML = (left.length
