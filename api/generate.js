@@ -72,10 +72,12 @@ export const MD_PROMPT = `너는 회로 분야 논문 세미나 준비를 돕는
 
 ## 5. Figure·수식 색인 (슬라이드 목록)
 | Figure | 캡션 제목 (원문) | 쪽 | md 항목 | 발표 섹션 | 함께 쓸 식 |
+- 한 행은 Figure·Table 번호 하나다. 부그림 (a), (b), (c)로 행을 나누지 않는다 (그림 하나 = 슬라이드 하나).
 - 논문의 모든 Figure와 Table을 빠짐없이 넣는다. **모든 Figure·Table은 2~4장의 어떤 항목에서 설명되어야 한다** (색인에만 있는 그림 금지).
 - 발표 섹션은 Key Concept / Motivation / Implementation / Results 중 하나.
 - Motivation에는 "— (Problem Statement)" 행을 하나 넣는다.
 **수식 목록:** | 식 | 쪽 | 무엇을 나타내는지 한 줄 |
+- 그림 안의 식을 옮길 때는 변수·첨자를 그림에 적힌 그대로 쓴다. 글자 하나라도 확실히 읽히지 않으면 식을 풀어 쓰지 말고 "Fig. N의 식"으로만 적는다.
 
 ## 6. 참고문헌 (논문 reference list 원문)
 reference list를 원문 그대로 옮긴다.

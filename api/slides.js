@@ -10,7 +10,7 @@ export const SLIDE_PROMPT = `아래 학습경로 md 하나만 보고 영어 세�
 - md의 "5. Figure·수식 색인" 순서와 발표 섹션 배정을 그대로 따른다. 어떤 그림이 어느 슬라이드에 가는지 새로 정하지 않는다.
 - Figure·Table 하나당 슬라이드 하나가 기준이다. 장수를 맞추려고 그림을 빼거나 내용을 늘리지 않는다.
 - 섹션 순서: Key Concept → Motivation → Implementation → Results.
-- Motivation의 마지막은 figure가 빈 "Problem Statement" 슬라이드 (목표 사양, 기존 방법의 한계, 이 논문의 접근).
+- Motivation의 마지막은 figure가 빈 "Problem Statement" 슬라이드 (기존 방법의 한계, 이 논문의 접근). md에 목표 수치가 적혀 있지 않으면 목표 사양을 만들지 않는다. 결과 수치는 Results 슬라이드에만 쓴다.
 - md에 없는 형용사·설명·강조어(complete, seamless, dramatic, at high temperature, N× 등)를 붙이지 않는다.
   md가 "추정"으로 쓴 것은 "(probable)", "(believed)"를 붙인다.
 - 배율·비율 표현(25-fold, 10× improvement, 4 times)은 md 원문에 그 숫자와 함께 적혀 있을 때만 쓴다. 비교는 두 값으로 적는다 (A → B).
@@ -31,7 +31,7 @@ export const SLIDE_PROMPT = `아래 학습경로 md 하나만 보고 영어 세�
 - title: 짧은 영어 제목
 - figure: 그림 번호 하나 ("Fig. 3", "Table 1") 또는 빈 문자열. md 색인에 있는 번호만.
 - figure_page: md 색인의 쪽 번호 (없으면 0)
-- keywords: 짧은 영어 명사구 4~8줄. 완전한 문장 금지.
+- keywords: 짧은 영어 명사구 최대 8줄. md에 근거가 있는 줄만 쓴다. 줄 수를 채우려고 md에 없는 설명을 만들지 않는다 (근거가 적으면 2~3줄이어도 된다). 완전한 문장 금지.
   소제목 줄은 그대로, 하위 항목은 "- "로 시작한다. 소제목 1~2개에 하위 항목을 묶는다.
   "Fig. N: 설명" 줄을 쓰지 않는다. 전후 비교는 "A → B".
   아래첨자는 V_{BE}, 윗첨자는 mm^{2}.
