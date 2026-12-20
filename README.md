@@ -2,6 +2,7 @@
 
 논문 PDF 한 편을 올리면 **학습경로 md**와 **세미나 PPTX**를 만들어 주는 웹앱.
 AI+X: 연구자를 위한 생성형 AI (2026-2) 기말 프로젝트. 원본 workflow는 Claude 스킬 `paper-seminar-ppt`.
+사이트: https://paper-seminar-web.vercel.app · 저장소: https://github.com/Shim-MinKi/paper-seminar-web
 
 ## 구조
 | 파일 | 역할 |
@@ -94,3 +95,10 @@ AI+X: 연구자를 위한 생성형 AI (2026-2) 기말 프로젝트. 원본 work
   같은 논문으로 보지 않음(refcheck numsMatch → 불일치 "제목 숫자·부호", md는 확인된 서지로 고침). 한쪽에 부호가 빠진 Crossref 표기는 허용.
   실제 Crossref 시험 7건(Ge 정상·+40·0.25%·2021, Fan 정상, Rui 저자 Ruii, 지어낸 제목) 모두 예상 판정과 같음.
   부호 검사를 본문 줄까지 넓힘: "+40 ~ 125 °C"처럼 범위 앞 값은 단위 대조에서 빠지므로 원문 부호와 대조(Rui·Ge·Fan 실제 결과 10개는 변화 없음).
+  자료 탭 정리: README는 api/prompts.js가 함께 보내도록 바꿈(Vercel이 맨 위 README.md를 사이트 파일로 내보내지 않아 404였음, 실패 시 공개 저장소의 README를 읽음).
+  저장소 링크 추가(https://github.com/Shim-MinKi/paper-seminar-web, 공개). 실행 화면 한도 문구를 "모델마다 하루 요청 20회 · 논문 1편에 2회 사용"으로 정확히 씀.
+
+## 예시 자료의 저작권
+examples/의 md와 PPT에 들어간 그림·표·수식 이미지와 원문 내용의 저작권은 원 논문
+(J. Rui et al., "A 1ppm/°C and ±0.066% 3σ Accuracy Bandgap Reference with Temperature-Adaptive PTAT Scaling", ISSCC 2026, ©2026 IEEE)에 있으며,
+이 사이트의 사용 예시로만 제공한다.

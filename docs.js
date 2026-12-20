@@ -6,15 +6,17 @@
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let prompts = null;
   async function load(src) {
-    if (src === 'readme') {
-      const r = await fetch('README.md', { cache: 'no-store' });
-      if (!r.ok) throw new Error('README를 불러오지 못했어요.');
-      return r.text();
-    }
     if (!prompts) {
       const r = await fetch('/api/prompts');
       if (!r.ok) throw new Error('지침을 불러오지 못했어요.');
       prompts = await r.json();
+    }
+    if (src === 'readme') {
+      if (prompts.readme) return prompts.readme;
+      // 서버에서 못 읽었으면 공개 저장소의 README를 읽는다
+      const r = await fetch('https://raw.githubusercontent.com/Shim-MinKi/paper-seminar-web/main/README.md', { cache: 'no-store' });
+      if (!r.ok) throw new Error('README를 불러오지 못했어요.');
+      return r.text();
     }
     return src === 'prompt-md' ? prompts.md : prompts.slides;
   }

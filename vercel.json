@@ -1,6 +1,13 @@
 {
   "functions": {
-    "api/generate.js": { "maxDuration": 300 },
-    "api/slides.js": { "maxDuration": 300 }
+    "api/generate.js": {
+      "maxDuration": 300
+    },
+    "api/slides.js": {
+      "maxDuration": 300
+    },
+    "api/prompts.js": {
+      "includeFiles": "README.md"
+    }
   }
 }
